@@ -1681,6 +1681,31 @@
       .windowLine[hidden] {
         display: none;
       }
+      /* No prayers tracked: none of the prayer surfaces belong on screen. */
+      body[data-prayers='none'] #prayerCard,
+      body[data-prayers='none'] #windowLine,
+      body[data-prayers='none'] #windowCard,
+      body[data-prayers='day'] #windowLine,
+      body[data-prayers='day'] #windowCard {
+        display: none;
+      }
+      .startField {
+        display: grid;
+        gap: 6px;
+        margin-block: 0 14px;
+        font-weight: 700;
+        font-size: 13px;
+      }
+      .startField input,
+      .startField select {
+        font: inherit;
+        font-weight: 500;
+        padding: 12px 14px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: var(--tile);
+        color: var(--text);
+      }
       .weekOverview[hidden] {
         display: none;
       }
@@ -2157,6 +2182,11 @@
         <h1>Welcome! How do you want to start?</h1>
         <p class="sub">You can change or remove any habit later from Settings.</p>
         <label class="startField">Your name<input id="startNameInput" maxlength="120" placeholder="Your name" autocomplete="given-name" /></label>
+        <label class="startField">Prayer tracking<select id="startPrayerMode">
+            <option value="five">The five prayers</option>
+            <option value="day">My day's prayers</option>
+            <option value="none">No prayer tracking</option>
+          </select></label>
         <div class="actions" style="flex-direction: column; gap: 10px">
           <button type="button" class="primary" id="startTemplate">Start with the starter habits</button>
           <button type="button" class="secondary" id="startEmpty">Start empty</button>
@@ -2513,6 +2543,12 @@
             <h2>Preferences</h2>
             <div class="form">
               <label>Your name<input id="nameInput" maxlength="120" /></label
+              ><label
+                >Prayer tracking<select id="prayerModeSelect">
+                  <option value="five">The five prayers</option>
+                  <option value="day">My day's prayers</option>
+                  <option value="none">No prayer tracking</option>
+                </select></label
               ><label
                 >Theme<select id="themeSelect">
                   <option value="system">System</option>
@@ -3038,6 +3074,14 @@
           'مش متصل. التغييرات محفوظة على الجهاز.',
         'Could not load your data: {0}': 'مقدرناش نحمّل بياناتك: {0}',
         'Welcome! How do you want to start?': 'أهلًا بيك! تحب تبدأ إزاي؟',
+        'Your name': 'اسمك',
+        'Prayer tracking': 'متابعة الصلاة',
+        'The five prayers': 'الصلوات الخمس',
+        "My day's prayers": 'صلوات يومي',
+        'No prayer tracking': 'من غير متابعة صلاة',
+        'Dawn prayer': 'صلاة الصبح',
+        'Midday prayer': 'صلاة النهار',
+        'Evening prayer': 'صلاة المساء',
         'Start with the starter habits': 'ابدأ بقائمة عادات جاهزة',
         'Start empty': 'ابدأ فاضي',
         'You can change or remove any habit later from Settings.':
@@ -3312,7 +3356,7 @@
         ],
         reviews: {},
         journal: [],
-        settings: { name: '', theme: 'system', language: 'ar' },
+        settings: { name: '', theme: 'system', language: 'ar', prayerMode: 'five' },
       });
 
       let data = initial();
@@ -3349,6 +3393,9 @@
             ...defaults.settings,
             ...(s.settings || {}),
             language: chosenLang || (s.settings?.language === 'en' ? 'en' : 'ar'),
+            prayerMode: ['five', 'day', 'none'].includes(s.settings?.prayerMode)
+              ? s.settings.prayerMode
+              : defaults.settings.prayerMode,
           },
         };
       }
@@ -3513,7 +3560,11 @@
           displayName: String(settings.name || '').slice(0, 120),
           locale: settings.language === 'en' ? 'en' : 'ar',
           timezone: String(settings.timezone || browserTimezone()).slice(0, 60),
-          prayerMethod: String(settings.prayerMethod || 'Egyptian').slice(0, 60),
+          // The profile rules accept only a fixed set of keys, so the prayer mode travels in the
+          // prayerMethod field until a rules deploy can add a field of its own.
+          prayerMethod: ['five', 'day', 'none'].includes(settings.prayerMode)
+            ? settings.prayerMode
+            : 'five',
           theme: ['light', 'dark', 'system'].includes(settings.theme) ? settings.theme : 'system',
           tone: String(settings.tone || 'balanced').slice(0, 30),
         };
@@ -3573,7 +3624,9 @@
           theme: profile.theme || 'system',
           language: profile.locale === 'en' ? 'en' : 'ar',
           timezone: profile.timezone || browserTimezone(),
-          prayerMethod: profile.prayerMethod || 'Egyptian',
+          prayerMode: ['five', 'day', 'none'].includes(profile.prayerMethod)
+            ? profile.prayerMethod
+            : 'five',
           tone: profile.tone || 'balanced',
         };
         return state;
@@ -4028,7 +4081,14 @@
           ],
         ],
       };
-      const prayerNames = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+      // What this account tracks. The five prayers are the default, a day's prayers are three
+      // slots of their own, and someone who tracks no prayers gets none of it on any screen.
+      const PRAYER_MODES = {
+        five: ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'],
+        day: ['Dawn prayer', 'Midday prayer', 'Evening prayer'],
+        none: [],
+      };
+      const prayerList = () => PRAYER_MODES[data.settings.prayerMode] || PRAYER_MODES.five;
       const prayerStatuses = ['Not Tracked', 'On Time', 'Late', 'Missed'];
       const prayerCompleted = (value) => value === 'On Time' || value === 'Late';
       const moodChoices = ['Bad', 'Okay', 'Good', 'Excellent'];
@@ -4037,10 +4097,14 @@
         return `<svg class="${cls}" aria-hidden="true" viewBox="0 0 44 44"><circle cx="22" cy="22" r="17" fill="none" stroke="var(--track)" stroke-width="5"/><circle cx="22" cy="22" r="17" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round" pathLength="100" stroke-dasharray="${meter} 100" opacity="${meter > 0 ? 1 : 0}" transform="rotate(-90 22 22)"/></svg>`;
       }
       function renderPrayerCard(prayers) {
-        const completed = prayerNames.filter((name) => prayerCompleted(prayers[name])).length;
-        const touched = prayerNames.filter((name) =>
-          prayerStatuses.slice(1).includes(prayers[name]),
-        ).length;
+        const list = prayerList();
+        if (!list.length) {
+          $('prayerCard').innerHTML = '';
+          return;
+        }
+        const completed = list.filter((name) => prayerCompleted(prayers[name])).length;
+        const touched = list.filter((name) => prayerStatuses.slice(1).includes(prayers[name]))
+          .length;
         const statusNames = {
           'Not Tracked': '—',
           'On Time': t('On Time'),
@@ -4051,12 +4115,12 @@
           <div class="prayerHero">
             <div class="prayerSun" aria-hidden="true">${BAHJA_ART.sun}</div>
             <div class="prayerHeroLabel">${esc(t('Prayer check-in'))}</div>
-            <h2 class="prayerHeroValue">${esc(t('Prayer fraction', num(completed), num(5)))}</h2>
-            <p class="prayerHeroText">${esc(touched === 5 ? t('Prayer log complete') : t('Prayer log note'))}</p>
-            <div class="prayerProgress" aria-hidden="true">${prayerNames.map((name) => `<i class="${prayerCompleted(prayers[name]) ? 'logged' : prayers[name] === 'Missed' ? 'missed' : ''}"></i>`).join('')}</div>
+            <h2 class="prayerHeroValue">${esc(t('Prayer fraction', num(completed), num(list.length)))}</h2>
+            <p class="prayerHeroText">${esc(touched === list.length ? t('Prayer log complete') : t('Prayer log note'))}</p>
+            <div class="prayerProgress" aria-hidden="true">${list.map((name) => `<i class="${prayerCompleted(prayers[name]) ? 'logged' : prayers[name] === 'Missed' ? 'missed' : ''}"></i>`).join('')}</div>
           </div>
           <div class="prayerChips" role="group" aria-label="${esc(t('Prayer check-in'))}">
-            ${prayerNames
+            ${list
               .map((name) => {
                 const value = prayerStatuses.includes(prayers[name])
                   ? prayers[name]
@@ -4257,7 +4321,7 @@
       function dayPrayerDots(day) {
         if (!day.prayerSeen) return '<span></span>';
         const prayers = data.prayers[day.date] || {};
-        return `<span class="weekPrayerDots" aria-hidden="true">${prayerNames.map((name) => `<i class="${prayerCompleted(prayers[name]) ? 'on' : ''}"></i>`).join('')}</span>`;
+        return `<span class="weekPrayerDots" aria-hidden="true">${prayerList().map((name) => `<i class="${prayerCompleted(prayers[name]) ? 'on' : ''}"></i>`).join('')}</span>`;
       }
 
       // Dashboard and the original tracker views.
@@ -4284,6 +4348,9 @@
         document.querySelector('meta[name=theme-color]').content = dark ? '#1a140e' : '#fff6ea';
         $('themeBtn').textContent = dark ? '☀' : '☾';
         $('themeSelect').value = data.settings.theme || 'system';
+        // The chosen prayer mode drives what the whole app shows.
+        document.body.dataset.prayers = data.settings.prayerMode || 'five';
+        if ($('prayerModeSelect')) $('prayerModeSelect').value = data.settings.prayerMode || 'five';
         $('nameInput').value = data.settings.name;
         const now = new Date();
         $('dateText').textContent = now.toLocaleDateString(isArabic() ? 'ar-EG' : 'en-US', {
@@ -4470,12 +4537,16 @@
         const list = data.habits.filter((h) => h.active);
         holder.innerHTML =
           summary +
-          `<div class="entry"><b>${esc(t('Prayer check-in'))}</b><div class="prayerChips">${prayerNames
-            .map((name) => {
-              const value = prayerStatuses.includes(prayers[name]) ? prayers[name] : 'Not Tracked';
-              return `<label class="prayerChip${prayerCompleted(value) ? ' logged' : ''}"><b>${esc(t(name))}</b><select data-day-prayer="${name}" aria-label="${esc(t(name))}">${prayerStatuses.map((status) => `<option value="${status}" ${status === value ? 'selected' : ''}>${esc(t(status))}</option>`).join('')}</select></label>`;
-            })
-            .join('')}</div></div>` +
+          (prayerList().length
+            ? `<div class="entry"><b>${esc(t('Prayer check-in'))}</b><div class="prayerChips">${prayerList()
+                .map((name) => {
+                  const value = prayerStatuses.includes(prayers[name])
+                    ? prayers[name]
+                    : 'Not Tracked';
+                  return `<label class="prayerChip${prayerCompleted(value) ? ' logged' : ''}"><b>${esc(t(name))}</b><select data-day-prayer="${name}" aria-label="${esc(t(name))}">${prayerStatuses.map((status) => `<option value="${status}" ${status === value ? 'selected' : ''}>${esc(t(status))}</option>`).join('')}</select></label>`;
+                })
+                .join('')}</div></div>`
+            : '') +
           `<div class="entry"><b>${esc(t('Habits'))}</b>${list.length
             ? list
                 .map(
@@ -5058,14 +5129,14 @@
       function daySignals(date, habits) {
         const prayers = data.prayers[date] || {},
           tracking = data.tracking[date] || {};
-        const prayerNames = ['Fajr', 'Dhuhr', 'Asr', 'Maghrib', 'Isha'];
+        const prayerNames = prayerList();
         const prayerSet = prayerNames.map((key) => prayers[key]);
         const prayerSeen = prayerSet.some((x) => ['On Time', 'Late', 'Missed'].includes(x));
         const prayed = prayerSet.filter((x) => x === 'On Time' || x === 'Late').length;
         const habitsSeen = habits.some((h) => typeof tracking[h.id]?.completed === 'boolean');
         const done = habits.filter((h) => tracking[h.id]?.completed === true).length;
         const rates = [
-          prayerSeen ? prayed * 20 : null,
+          prayerSeen ? (100 * prayed) / Math.max(1, prayerNames.length) : null,
           habitsSeen ? (100 * done) / Math.max(1, habits.length) : null,
         ].filter((x) => x !== null);
         return {
@@ -5187,7 +5258,7 @@
             const day = weekText('dow' + i),
               hasLog = d.score !== null,
               upcoming = d.date > DAY();
-            const p = d.prayerSeen ? `${num(d.prayed)}/${num(5)}` : dash,
+            const p = d.prayerSeen ? `${num(d.prayed)}/${num(prayerList().length)}` : dash,
               h = d.habitsSeen ? percent(d.habitRate) : dash,
               sc = hasLog ? percent(d.score) : dash;
             return `<div class="weekCell${hasLog ? ' weekLogged' : ''}${d.date === DAY() ? ' weekToday' : ''}" aria-label="${esc(dateText(d.date))}${!hasLog ? ', ' + esc(weekText('empty')) : ', ' + esc(weekText('prayers') + ' ' + p + ', ' + weekText('habits') + ' ' + h + ', ' + weekText('score') + ' ' + sc)}"><b>${esc(day)}</b><span class="weekDayNum">${num(Number(d.date.slice(8)))}</span>${dayPrayerDots(d)}<bdi class="digits">${upcoming ? dash : p}</bdi><bdi class="digits">${h}</bdi><bdi class="digits weekScore">${sc}</bdi>${d.date === bestDate ? `<svg class="weekStar" viewBox="0 0 24 24" role="img" aria-label="${esc(weekText('bestDay'))}"><path d="M12 2.5l2.9 6.2 6.8.8-5 4.7 1.3 6.7L12 17.6 6 20.9l1.3-6.7-5-4.7 6.8-.8z" fill="#ffc258"/></svg>` : ''}</div>`;
@@ -5372,6 +5443,7 @@
         $('saveSettingsBtn').addEventListener('click', () => {
           data.settings.name = $('nameInput').value.trim();
           data.settings.theme = $('themeSelect').value;
+          data.settings.prayerMode = $('prayerModeSelect').value;
           persist();
           toast(t('Settings saved'));
         });
@@ -5473,8 +5545,10 @@
       function chooseStart(useTemplate) {
         // Read the setup answers before the state is replaced below.
         const startName = ($('startNameInput')?.value || '').trim();
+        const startMode = $('startPrayerMode')?.value || 'five';
         data = mergeData({ ...initial(), habits: useTemplate ? templateHabits() : [] });
         data.settings.name = startName;
+        data.settings.prayerMode = ['five', 'day', 'none'].includes(startMode) ? startMode : 'five';
         proudDirty = false;
         $('startGate').hidden = true;
         $('appSidebar').inert = false;
