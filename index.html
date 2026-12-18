@@ -3086,6 +3086,7 @@
           'مش متصل. التغييرات محفوظة على الجهاز.',
         'Could not load your data: {0}': 'مقدرناش نحمّل بياناتك: {0}',
         'Welcome! How do you want to start?': 'أهلًا بيك! تحب تبدأ إزاي؟',
+        'That email address does not look complete.': 'الإيميل ده ناقص، راجعه تاني.',
         'Your name': 'اسمك',
         'Prayer tracking': 'متابعة الصلاة',
         'The five prayers': 'الصلوات الخمس',
@@ -5525,6 +5526,10 @@
         const email = $('authEmail').value.trim();
         const password = $('authPassword').value;
         if (!email || !password) return showAuthError(t('Please enter your email and password.'));
+        // Catch a half-typed address here, in the person's own language, instead of letting the
+        // server answer with a code.
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email))
+          return showAuthError(t('That email address does not look complete.'));
         const btn = $('authSubmit');
         btn.disabled = true;
         const label = btn.textContent;
