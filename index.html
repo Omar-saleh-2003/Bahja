@@ -4,15 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#fff6ea" />
-    <title>AKP - Omar Life Tracker</title>
+    <title>بهجة</title>
     <link rel="icon" id="appFavicon" type="image/svg+xml" />
     <link rel="manifest" href="manifest.json" />
     <meta name="mobile-web-app-capable" content="yes" />
     <!-- Firebase SDK (compat build: no bundler, no build step) -->
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
-    <script src="./firebase-config.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script defer src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <script defer src="./firebase-config.js"></script>
     <style id="v2Styles">
       .authGate {
         position: fixed;
@@ -2225,7 +2225,7 @@
           />
           <circle cx="72" cy="35" r="4.5" fill="#d49a73" />
         </svg>
-        <div><b>Omar Life Tracker</b><small>Build gently. Track clearly.</small></div>
+        <div><b>بهجة</b><small>مساحة عمر اليومية</small></div>
       </div>
       <nav class="nav" aria-label="Main navigation">
         <button class="active" data-view="today">
@@ -2356,6 +2356,7 @@
           ><span class="tab-label">Settings</span>
         </button>
       </nav>
+      <div class="sidebarFoot" id="sidebarFoot" aria-hidden="true"></div>
     </aside>
 
     <main id="appMain">
@@ -2768,9 +2769,13 @@
       const pendingKey = () => LOCAL_KEY + storageSuffix + ':localChanges';
 
       // Interface language. Tracker records keep their original values in either language.
+      // One name for the whole app. Everything that shows it reads this.
+      const APP_NAME = 'بهجة';
       const AR = {
-        'AKP - Omar Life Tracker': 'متابع عمر اليومي',
-        'Omar Life Tracker': 'متابع عمر اليومي',
+        'AKP - Omar Life Tracker': APP_NAME,
+        'Omar Life Tracker': APP_NAME,
+        'بهجة': APP_NAME,
+        'مساحة عمر اليومية': 'مساحة عمر اليومية',
         'Build gently. Track clearly.': 'خدها خطوة خطوة، وتابع تقدّمك.',
         Gemini: 'جيميني',
         'Main navigation': 'التنقّل الرئيسي',
@@ -2867,9 +2872,19 @@
         'You are building momentum.': 'أنت ماشي كويس وبتتقدّم.',
         'Completed percent': 'أنجزت {0}',
         'Habit count': 'خلّصت {0} من {1} عادة. {2}',
+        'Fresh start': 'جاهز تبدأ؟',
+        'Fresh start note': 'اختار عادة واحدة وعلّمها، والباقي بييجي لوحده.',
         'Check-in count': 'النهارده: خلّصت {0} من {1} عادة',
         'Prayer check-in': 'متابعة الصلاة',
         'Prayer fraction': '{0} من {1}',
+        'Of five prayers': 'من خمس صلوات',
+        'Of three prayers': 'من تلات صلوات',
+        'Prayers all done': 'خلصت صلوات النهارده',
+        'Prayers left one': 'باقي صلاة واحدة',
+        'Prayers left two': 'باقي صلاتين',
+        'Prayers left three': 'باقي تلات صلوات',
+        'Prayers left four': 'باقي أربع صلوات',
+        'Prayers left five': 'باقي خمس صلوات',
         'Prayer log complete': 'سجّلت الصلوات الخمسة النهارده.',
         'Prayer log note': 'اختار كل صلاة علشان تسجّلها.',
         'Habit fraction': '{0} من {1}',
@@ -3159,7 +3174,19 @@
           'دلوقتي في نافذة {0} · لسه مفيش حاجة متسجّلة فيها',
       };
       const EN = {
+        'AKP - Omar Life Tracker': 'Bahja',
+        'Omar Life Tracker': 'Bahja',
+        'بهجة': 'Bahja',
+        'مساحة عمر اليومية': "Omar's daily space",
         'Prayer fraction': '{0} of {1}',
+        'Of five prayers': 'of five prayers',
+        'Of three prayers': 'of three prayers',
+        'Prayers all done': 'All prayers logged today',
+        'Prayers left one': 'One prayer left',
+        'Prayers left two': 'Two prayers left',
+        'Prayers left three': 'Three prayers left',
+        'Prayers left four': 'Four prayers left',
+        'Prayers left five': 'Five prayers left',
         'Prayer log complete': 'All five prayer check-ins are logged.',
         'Prayer log note': 'Tap a prayer to log its status.',
         'Habit fraction': '{0} of {1}',
@@ -3167,6 +3194,8 @@
         'Welcome title': 'A little note for you, {0}',
         'Completed percent': '{0} completed',
         'Habit count': '{0} of {1} habits complete. {2}',
+        'Fresh start': 'Ready when you are?',
+        'Fresh start note': 'Pick one habit and tick it. The rest follows.',
         'Check-in count': 'Today: {0} of {1} habits completed',
         'Prayer score': 'Prayed {0} of 5',
         'Goals count': '{0} of {1} goals reached',
@@ -3271,7 +3300,7 @@
         }
         document.documentElement.lang = lang;
         document.documentElement.dir = isArabic() ? 'rtl' : 'ltr';
-        document.title = t('AKP - Omar Life Tracker');
+        document.title = t(APP_NAME);
         staticLabels.forEach((fn) => fn());
         // The add-habit dropdowns and the auth button are built in script, so they keep the
         // previous language until the page is reloaded. Rebuild them with the new one.
@@ -4125,6 +4154,16 @@
           return;
         }
         const completed = list.filter((name) => prayerCompleted(prayers[name])).length;
+        const left = list.length - completed;
+        const leftKey = [
+          'Prayers all done',
+          'Prayers left one',
+          'Prayers left two',
+          'Prayers left three',
+          'Prayers left four',
+          'Prayers left five',
+        ][Math.min(5, Math.max(0, left))];
+        const totalWords = t(list.length === 3 ? 'Of three prayers' : 'Of five prayers');
         const touched = list.filter((name) => prayerStatuses.slice(1).includes(prayers[name]))
           .length;
         const statusNames = {
@@ -4137,8 +4176,8 @@
           <div class="prayerHero${nightNow() ? ' night' : ''}">
             <div class="prayerSun" aria-hidden="true">${nightNow() ? BAHJA_ART.moon : BAHJA_ART.sun}</div>
             <div class="prayerHeroLabel">${esc(t('Prayer check-in'))}</div>
-            <h2 class="prayerHeroValue">${esc(t('Prayer fraction', num(completed), num(list.length)))}</h2>
-            <p class="prayerHeroText">${esc(touched === list.length ? t('Prayer log complete') : t('Prayer log note'))}</p>
+            <h2 class="prayerHeroValue"><b>${esc(num(completed))}</b><span>${esc(totalWords)}</span></h2>
+            <p class="prayerHeroText">${esc(t(leftKey))}</p>
             <div class="prayerProgress" aria-hidden="true">${list.map((name) => `<i class="${prayerCompleted(prayers[name]) ? 'logged' : prayers[name] === 'Missed' ? 'missed' : ''}"></i>`).join('')}</div>
           </div>
           <div class="prayerChips" role="group" aria-label="${esc(t('Prayer check-in'))}">
@@ -4386,6 +4425,7 @@
           month: 'long',
           year: 'numeric',
         });
+        if ($('sidebarFoot')) $('sidebarFoot').textContent = $('dateText').textContent;
         const who = langName(data.settings.name);
         const period = t(
           now.getHours() < 12
@@ -4406,16 +4446,22 @@
       }
       function renderToday() {
         const s = statsFor(DAY()),
-          tr = data.tracking[DAY()] || {};
-        $('heroPct').textContent = t('Completed percent', percent(s.pct));
-        $('heroSub').textContent = t(
-          'Habit count',
-          num(s.done),
-          num(s.list.length),
-          t(s.pct >= 70 ? 'You are building momentum.' : 'Every step counts.'),
-        );
+          tr = data.tracking[DAY()] || {},
+          freshStart = s.done === 0;
+        $('heroPct').textContent = freshStart
+          ? t('Fresh start')
+          : t('Completed percent', percent(s.pct));
+        $('heroSub').textContent = freshStart
+          ? t('Fresh start note')
+          : t(
+              'Habit count',
+              num(s.done),
+              num(s.list.length),
+              t(s.pct >= 70 ? 'You are building momentum.' : 'Every step counts.'),
+            );
         $('ring').style.setProperty('--p', s.pct + '%');
-        $('ringText').textContent = percent(s.pct);
+        $('ring').classList.toggle('is-zero', freshStart);
+        $('ringText').textContent = freshStart ? '' : percent(s.pct);
         $('heroBar').style.width = s.pct + '%';
         $('checkSummary').textContent = t('Check-in count', num(s.done), num(s.list.length));
         if (!proudDirty) $('proudInput').value = data.reviews[DAY()]?.proud || '';
@@ -5718,5 +5764,6 @@
         });
       }
     </script>
-  </body>
+  <style id="bahja-look">:root{--radius-card:24px;--radius-tile:16px;--radius-ctl:12px;--pad-card:20px;--shadow-card:0 1px 2px rgb(122 90 48 / 0.04),0 12px 28px -18px rgb(122 90 48 / 0.35);--shadow-hero:0 2px 6px rgb(180 120 40 / 0.16),0 18px 40px -20px rgb(180 120 40 / 0.55);--bg:#fef6ea;--card:#ffffff;--tile:#fff8ee;--track:#f4e6d2;--line:#f0e4d2;--hero-a:#fbb344;--hero-b:#f49b24}body{background:var(--bg);font-size:15px;-webkit-font-smoothing:antialiased}body::before,body::after{content:"";position:fixed;z-index:0;pointer-events:none;border-radius:50%}body::before{width:520px;height:520px;top:-190px;inset-inline-end:210px;background:radial-gradient(circle,#e9f3ea 0%,#e9f3ea00 70%)}body::after{width:380px;height:380px;top:-120px;inset-inline-start:120px;background:radial-gradient(circle,#fde3c6 0%,#fde3c600 70%)}@media (min-width:900px){.sidebar{inset-block:18px;inset-inline-start:18px;width:232px;padding:20px 16px;border:0;border-radius:var(--radius-card);box-shadow:var(--shadow-card);display:flex;flex-direction:column}.sidebar .brand{gap:12px;margin:4px 4px 22px}.sidebar .brand .logo{width:40px;height:40px;border-radius:13px}.sidebar .brand b{font-size:21px;font-weight:800;letter-spacing:-0.2px}.sidebar .brand small{font-size:11.5px;margin-top:1px}.sidebar .nav{display:flex;flex-direction:column;gap:4px}.sidebar .nav button{display:flex;align-items:center;gap:10px;padding:11px 12px;border-radius:14px;font-size:14.5px;font-weight:600;color:var(--muted)}.sidebar .nav button:hover{background:var(--tile);color:var(--text)}.sidebar .nav button.active{background:var(--coral);color:#fff;box-shadow:0 10px 20px -12px rgb(255 107 87 / 0.9)}.sidebar .nav button.active .tab-icon svg{color:#fff}.sidebar .nav .tab-icon svg{width:20px;height:20px}main{margin-inline-start:268px;max-width:1140px;padding:26px 28px 64px;position:relative;z-index:1}}.header{justify-content:center;text-align:center;position:relative;margin-bottom:24px}.header h1{font-size:31px;font-weight:800;letter-spacing:-0.4px;margin:0}.header p{font-size:13.5px;margin-top:5px}.headerTools{position:absolute;inset-inline-end:0;top:50%;transform:translateY(-50%);display:flex;align-items:center;gap:8px}.headerTools .actions{display:flex;align-items:center;gap:6px}.headerTools .avatar{width:38px;height:38px;border-radius:13px;background:var(--tile);color:var(--saffron-dark);font-weight:700}.headerTools .iconbtn{background:var(--card);border:0;border-radius:var(--radius-ctl);box-shadow:var(--shadow-card);padding:9px 12px;font-size:13px;color:var(--muted)}.card{background:var(--card);border:0;border-radius:var(--radius-card);padding:var(--pad-card);box-shadow:var(--shadow-card)}.card + .card,.view .card + .card{margin-top:0}.dashboardTitle,.card>h2,.card h2{font-size:17px;font-weight:700;letter-spacing:-0.1px;margin:0 0 14px}.dashHeadline{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:14px}.dashHeadline h2{margin:0}.dashHeadline>span{font-size:12.5px;color:var(--muted);font-weight:600}.muted{color:var(--muted)}.small{font-size:12.5px}@media (min-width:900px){#today.active{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-areas:"hero pray habits" "prog prog mood";gap:16px;align-items:start}#today .todayColumns{display:contents}#prayerCard{display:contents}#today .prayerHero{grid-area:hero;align-self:stretch}#today .habitSpotlight,#today .moodPanel{align-self:start}#today .prayerChips{grid-area:pray}#today .habitSpotlight{grid-area:habits}#today .moodPanel{grid-area:mood}#today .hero.completeFilter{grid-area:prog}#habitGroups{grid-column:1 / -1}#windowLine{display:none !important}}.prayerHero{background:linear-gradient(150deg,var(--hero-a) 0%,var(--hero-b) 100%);border-radius:var(--radius-card);padding:22px;color:#fff;position:relative;overflow:hidden;min-height:240px;display:flex;flex-direction:column;box-shadow:var(--shadow-hero)}.prayerHero.night{background:linear-gradient(150deg,#ef9a2e 0%,#b4650f 100%)}.prayerSun{position:absolute;inset-inline-end:-14px;top:-14px;opacity:0.95;pointer-events:none}.prayerHeroLabel{font-size:13px;font-weight:600;opacity:0.92;position:relative}#today .prayerHero h2.prayerHeroValue,.prayerHero h2.prayerHeroValue{margin-top:auto;font-size:46px;font-weight:800;letter-spacing:-1px;margin:10px 0 0;position:relative;font-variant-numeric:tabular-nums}.prayerHeroText{margin-bottom:auto;font-size:13px;opacity:0.92;margin:6px 0 0;position:relative;max-width:22ch;line-height:1.5}.prayerProgress{margin-top:auto;padding-top:18px;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;position:relative}.prayerHero .prayerProgress i{height:6px;border-radius:3px;background:rgb(255 255 255 / 0.32)}.prayerHero .prayerProgress i.logged{background:#fff !important}.prayerHero .prayerProgress i.missed{background:rgb(120 40 20 / 0.35) !important}.prayerChips{display:flex;flex-direction:column;gap:2px;background:var(--card);border-radius:var(--radius-card);padding:14px;box-shadow:var(--shadow-card)}.prayerChip{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px;border-radius:var(--radius-ctl);position:relative;background:transparent}.prayerChip b{font-size:14.5px;font-weight:600;color:var(--text)}.prayerChip>span{font-size:12.5px;color:var(--muted);font-weight:600}.prayerChip.logged{background:var(--saffron-tint)}.prayerChip.logged b{color:var(--saffron-dark)}.prayerChip.logged>span{color:var(--saffron-dark)}.prayerChip select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;border:0;font-size:16px}.habitTiles{grid-template-columns:1fr 1fr;gap:10px}.habitTile{background:var(--tile);border-radius:var(--radius-tile);padding:12px 13px;min-height:70px;gap:10px;transition:transform 0.15s ease}.habitTile:hover{transform:translateY(-1px)}.habitTile .miniRing{width:34px;height:34px;flex:none;color:var(--coral)}.habitTile>span b{display:block;font-size:14.5px;font-weight:700}.habitTile>span small{font-size:12px;color:var(--muted)}.moods{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:4px 0 0;flex-wrap:nowrap}.moods button{background:var(--tile);border-radius:var(--radius-tile);padding:10px 4px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11.5px;font-weight:600;color:var(--muted)}.moods button svg{width:34px;height:34px}.moods button.on{outline:0;background:var(--teal-tint);color:var(--teal-dark);box-shadow:inset 0 0 0 2px var(--teal)}.moodWrite{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}.moodWrite summary{font-size:13.5px;font-weight:600;color:var(--saffron-dark);cursor:pointer}.hero.completeFilter{background:var(--card);color:var(--text);box-shadow:var(--shadow-card);border-radius:var(--radius-card);padding:var(--pad-card)}.hero.completeFilter .heroTop{display:flex;align-items:center;justify-content:space-between;gap:12px}.hero.completeFilter p{color:var(--muted);font-size:13px}.hero.completeFilter h2{font-size:26px;font-weight:800;color:var(--text);margin:4px 0;letter-spacing:-0.5px}.hero.completeFilter .ring{color:var(--saffron);width:76px;height:76px;flex:none}.hero.completeFilter .bar{background:var(--track);height:8px;border-radius:4px;margin-top:14px;overflow:hidden}.hero.completeFilter .bar i{background:var(--leaf);height:8px;border-radius:4px;display:block}#habitGroups{display:block;margin-top:4px}#habitGroups .sectionTitle{font-size:13px;font-weight:700;color:var(--muted);margin:22px 4px 8px}#habitGroups .card{padding:0;background:transparent;box-shadow:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}@media (max-width:899px){#habitGroups .card{grid-template-columns:1fr}}.habit{display:flex;align-items:center;gap:12px;padding:10px 14px;background:var(--tile);border-radius:var(--radius-tile)}.habit .check{width:34px;height:34px;flex:none;border-radius:50%;border:2px solid var(--track);background:transparent;color:transparent;font-size:15px;line-height:1}.habit .check.done{background:var(--leaf);border-color:var(--leaf);color:#fff}.habit .grow b{font-size:15px;font-weight:700}.habit .grow b.doneText{color:var(--muted);text-decoration:line-through;text-decoration-thickness:1.5px}.habit .grow small{font-size:12.5px;color:var(--muted)}.habit>span[aria-hidden]{color:var(--muted);font-size:18px}button.primary,.primary{background:var(--coral);color:#fff;border:0;border-radius:var(--radius-ctl);padding:12px 18px;font-size:14.5px;font-weight:700;box-shadow:0 10px 22px -14px rgb(255 107 87 / 0.95)}button.secondary,.secondary{background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:var(--radius-ctl);padding:11px 16px;font-size:14px;font-weight:600}input,select,textarea{border-radius:var(--radius-ctl);border:1px solid var(--line);background:var(--tile);padding:11px 12px;font-size:14.5px;color:var(--text)}input:focus,select:focus,textarea:focus{outline:2px solid var(--saffron);outline-offset:1px}.weekPanel{padding:var(--pad-card)}.weekHeader{margin-bottom:14px}.weekHeading{font-size:19px;font-weight:800}.weekRange{font-size:13px;color:var(--muted)}.weekOverview,.weekSummary{border-radius:var(--radius-tile);background:var(--tile);padding:12px 14px;font-size:13.5px}.weekWindows,.weekMatrix{border-radius:var(--radius-tile);overflow:hidden}.weekCells>*{border-radius:10px}.weekRanks{gap:12px}.weekRank{background:var(--tile);border:0;border-radius:var(--radius-tile);padding:14px;box-shadow:none}.weekRank p{font-size:12.5px;color:var(--muted);margin:0 0 4px}.weekRank b{font-size:20px;font-weight:800}.weekChartNumber{font-size:30px;font-weight:800}.grid.grid2{gap:16px}.form label{font-size:13px;font-weight:600;color:var(--muted)}.settingsRow{border-radius:var(--radius-ctl);background:var(--tile);padding:12px 14px;font-size:13.5px}.langGroup{gap:6px}.langGroup button[aria-pressed="true"]{background:var(--saffron-tint);color:var(--saffron-dark);border-color:var(--saffron)}.journalEntry,.goalCard,.calendarDay{border-radius:var(--radius-tile)}@media (max-width:899px){body::before,body::after{display:none}main{padding:18px 14px calc(var(--nav-height) + var(--nav-safe-bottom) + 18px)}.header{justify-content:space-between;text-align:start}.header h1{font-size:24px}.headerTools{position:static}#today .prayerHero{min-height:210px}.prayerHeroValue{font-size:40px}.card{padding:16px;border-radius:20px}.prayerChips{padding:10px;border-radius:20px}.sidebar{background:var(--card);border-top:1px solid var(--line)}}body.dark{--shadow-card:0 1px 2px #0006,0 14px 30px -18px #000c;--shadow-hero:0 2px 6px #0007,0 18px 40px -20px #000c;--hero-a:#7d4d12;--hero-b:#5d3a10;--bg:#1a140e;--card:#241c14;--tile:#2d2218;--track:#47372a}body.dark::before{background:radial-gradient(circle,#1f2b23 0%,#1f2b2300 70%)}body.dark::after{background:radial-gradient(circle,#2a2015 0%,#2a201500 70%)}body.dark .prayerHero{background:linear-gradient(150deg,#8a5416 0%,#5f3a10 100%)}body.dark .prayerHero.night{background:linear-gradient(150deg,#7c4a12 0%,#4e2e0a 100%)}body.dark .prayerChip.logged{background:var(--saffron-tint)}body.dark .moods button.on{background:var(--teal-tint);color:var(--teal-dark)}body.dark .sidebar .nav button.active{background:var(--coral);color:#fff}body.dark .headerTools .iconbtn{background:var(--card)}#windowLine{display:none !important}.prayerChip{border:0}@media (min-width:900px){.header{display:flex;justify-content:center;text-align:center}.header::before{display:none}}@media (max-width:899px){.header::before{display:none}.header h1{font-size:22px}.headerTools .iconbtn{padding:7px 10px}}.weekOverview{display:flex;align-items:center;justify-content:flex-start;gap:16px;background:var(--tile);border-radius:var(--radius-tile);padding:16px;margin:0 0 12px}.weekOverview .weekDonut{width:62px;height:62px;flex:none;color:var(--saffron)}.weekOverview b{font-size:24px;font-weight:800;letter-spacing:-0.4px}.weekOverview small{display:block;font-size:12.5px;color:var(--muted)}.weekOverview .weekCounters{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}.weekOverview .weekCounters span{font-size:12px;font-weight:600;color:var(--muted);background:var(--card);border-radius:999px;padding:4px 11px}.weekSummary{margin:0 0 12px}.weekWindows{border-radius:var(--radius-tile);padding:14px 16px;margin-bottom:12px}.weekRanks{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.weekRanks .weekRank{background:var(--tile);border-radius:var(--radius-tile);padding:16px;box-shadow:none}.weekRanks .weekRank b{font-size:19px;font-weight:800}.weekMatrix{border-radius:var(--radius-tile)}@media (min-width:900px){#today .habitSpotlight{align-self:stretch;display:flex;flex-direction:column}#today .habitSpotlight .habitTiles{flex:1;grid-auto-rows:1fr}#today .habitSpotlight .habitTile{min-height:0}}#habitGroups .card{display:grid !important;grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:10px !important;justify-content:normal !important;padding:0;background:transparent;box-shadow:none}#habitGroups .habit{max-width:none;width:auto}@media (max-width:899px){#habitGroups .card{grid-template-columns:1fr !important}}@media (max-width:899px){.header h1{font-size:19px;line-height:1.35}.headerTools .iconbtn{padding:6px 9px;min-width:34px;min-height:30px}#today .prayerHero{min-height:176px;padding:18px}.prayerHero h2.prayerHeroValue{font-size:36px}#today .prayerChip{min-height:0 !important;padding:11px 12px !important}#today .prayerChip b{font-size:15px}.habitTile{min-height:62px !important}.moods button{padding:8px 2px}}#habitGroups .card{display:block !important;grid-template-columns:none !important;background:var(--card) !important;border-radius:var(--radius-card);padding:4px 18px !important;box-shadow:var(--shadow-card)}#habitGroups .habit{background:transparent;border-radius:0;border-bottom:1px solid var(--line);padding:12px 2px;max-width:none;width:auto}#habitGroups .habit:last-child{border-bottom:0}.weekOverview{justify-content:flex-start}.weekOverview .weekCounters{margin-inline-start:auto}.weekRanks .weekRank{background:var(--card);box-shadow:var(--shadow-card);border-radius:var(--radius-tile)}.hero.completeFilter{margin:0}.weekWindows{background:var(--tile)}.nav button:focus{outline:0}.nav button:focus-visible{outline:2px solid var(--saffron);outline-offset:2px}.hero.completeFilter .ring:after{background:var(--card)}.hero.completeFilter .ring.is-zero{background:conic-gradient(var(--track) 0 100%);box-shadow:inset 0 0 0 1px var(--line)}.hero.completeFilter .ring.is-zero:after{background:var(--card)}.hero.completeFilter .ring.is-zero + .heroTop,.hero.completeFilter.is-zero .bar i{background:transparent}.sidebarFoot{display:none}@media (min-width:900px){main#appMain{min-height:100dvh;display:flex;flex-direction:column}main#appMain>.view.active{flex:1 1 auto}#today.active{align-items:stretch;grid-template-rows:minmax(min-content,1fr) minmax(min-content,1fr) auto}#today .habitSpotlight,#today .moodPanel{align-self:stretch}#today .prayerHero,#today .prayerChips,#today .habitSpotlight,#today .moodPanel,#today .hero.completeFilter{display:flex;flex-direction:column}#today .prayerHero,#today .prayerChips,#today .habitSpotlight,#today .moodPanel{justify-content:space-between}#today .habitSpotlight .habitTiles{flex:1 1 auto;align-content:space-between}main#appMain>.view.active:not(#today){display:flex;flex-direction:column;align-items:stretch}main#appMain>.view.active:not(#today)>*:last-child{flex:1 1 auto}.sidebarFoot{display:block;margin-top:auto;padding-top:14px;border-top:1px solid var(--line);font-size:11.5px;font-weight:600;line-height:1.7;color:var(--muted);text-align:center}}.prayerHeroValue{display:flex;align-items:baseline;gap:10px;flex-wrap:nowrap}.prayerHeroValue b{font-size:1.16em;line-height:1}.prayerHeroValue span{font-size:0.5em;font-weight:800;opacity:0.94;white-space:nowrap}@media (min-width:900px){#today .hero.completeFilter{justify-content:center;gap:10px}.grid2{align-items:start}}@media (min-width:900px){#today .hero.completeFilter .heroTop{justify-content:center;gap:26px;align-items:center}}</style>
+</body>
 </html>
