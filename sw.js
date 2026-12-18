@@ -14,7 +14,7 @@
 
 /* Bump CACHE_NAME on every release: activation deletes every other cache, so the old
    shell is never served again once the new worker takes over. */
-const CACHE_NAME = 'akp-v2-shell-v4';
+const CACHE_NAME = 'akp-v2-shell-v5';
 
 const SHELL = [
   './',

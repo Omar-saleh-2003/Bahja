@@ -34,7 +34,7 @@ users/{uid}/habits/{habitId}
 
 users/{uid}/checkins/{YYYY-MM-DD}
   date, prayers{Fajr..Isha}, habits{habitId:{completed,value,note,loggedAt}},
-  mood, proud, weight
+  mood, proud, weight, prayerMarks{Fajr..Isha: وقت ما اتسجّلت الصلاة}
 
 users/{uid}/journals/{entryId}
   title, date, createdAt, text, mood, audioUrl?
@@ -49,6 +49,9 @@ users/{uid}/reviews/{weekId}
 - **مفتاح التاريخ يوم محلي** عند المستخدم (`YYYY-MM-DD` من تقويم جهازه)، مش UTC.
 - **السلاسل (streaks) بتتحسب في التطبيق** من مستندات الأيام، ومش متخزنة في أي حقل
   ممكن الكتابة فيه.
+- **نوافذ الصلاة بتتحسب في التطبيق** من `prayerMarks` ووقت تسجيل كل عادة (`loggedAt`)،
+  ومفيش أي نسبة متخزنة: الفجر→الضهر، الضهر→المغرب، المغرب→آخر اليوم، ولو اليوم مفيهوش
+  تسجيلات بترجع لساعات ثابتة بالتوقيت المحلي (٥-١١، ١١-١٦، ١٦-٢٢).
 - الكتابة تفاضلية: أي تغيير بيكتب المستند اللي اتغير بس (يوم واحد، عادة واحدة، إدخال
   يومية واحد)، مش كل البيانات.
 - ترتيب العادات والأهداف محفوظ في حقل `order`، فالسحب والترتيب بيفضل زي ما هو.

@@ -1608,6 +1608,79 @@
         margin: 8px 0 10px;
         font-size: 12px;
       }
+      .weekWindows {
+        background: var(--tile);
+        border-radius: 16px;
+        padding: 10px 12px 8px;
+        margin: 0 0 10px;
+      }
+      .weekWindows[hidden] {
+        display: none;
+      }
+      .windowHead {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-block-end: 7px;
+      }
+      .windowTitle {
+        font: 900 13px/1.4 var(--heading);
+      }
+      .windowHead small {
+        color: var(--muted);
+        font-size: 10px;
+      }
+      .windowRow {
+        display: grid;
+        grid-template-columns: auto minmax(40px, 1fr) auto auto;
+        align-items: center;
+        gap: 8px;
+        padding: 3px 0;
+      }
+      .windowRow b {
+        font-size: 12px;
+        font-weight: 700;
+      }
+      .windowBar {
+        height: 7px;
+        border-radius: 4px;
+        background: var(--track);
+        overflow: hidden;
+      }
+      .windowBar i {
+        display: block;
+        height: 100%;
+        border-radius: 4px;
+        background: var(--saffron);
+      }
+      .windowWeak .windowBar i {
+        background: var(--coral);
+      }
+      .windowPct {
+        font: 900 12px/1.4 var(--heading);
+      }
+      .windowMonth {
+        color: var(--muted);
+        font-size: 10px;
+        min-width: 30px;
+        text-align: end;
+      }
+      .windowNote {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 10px;
+      }
+      .windowLine {
+        margin: -6px 4px 0;
+        color: var(--muted);
+        font-size: 11px;
+        text-align: center;
+      }
+      .windowLine[hidden] {
+        display: none;
+      }
       .weekOverview[hidden] {
         display: none;
       }
@@ -2259,6 +2332,7 @@
       <section id="today" class="view active">
         <div class="todayColumns">
           <div id="prayerCard" class="card"></div>
+          <p id="windowLine" class="windowLine" hidden></p>
           <div class="card habitSpotlight">
             <div class="dashHeadline">
               <h2 class="dashboardTitle">Habits</h2>
@@ -2517,6 +2591,7 @@
           </div>
           <div id="weekOverview" class="weekOverview" hidden></div>
           <p id="weekSummary" class="weekSummary" role="status"></p>
+          <div id="windowCard" class="weekWindows" hidden></div>
           <div class="weekMatrix">
             <div class="weekRowLabels" aria-hidden="true">
               <span></span><span></span><span></span><span data-week-copy="prayers"></span
@@ -2982,6 +3057,22 @@
         'Accounts are not available: the Firebase SDK did not load.':
           'الحسابات مش متاحة: مكتبة Firebase ماحمّلتش.',
         'Account action': 'إجراء الحساب',
+        'Prayer windows': 'نوافذ الصلاة',
+        'After Fajr': 'بعد الفجر',
+        'After Dhuhr': 'بعد الضهر',
+        'After Maghrib': 'بعد المغرب',
+        'Habits finished, last 7 days · 28 days in grey':
+          'العادات اللي خلّصتها · آخر ٧ أيام، والرقم الرمادي آخر ٢٨ يوم',
+        'Log a habit and your prayer windows show up here.':
+          'سجّل عادة وهتظهر هنا نوافذ صلاتك.',
+        'Weakest window: {0}': 'أضعف نافذة: {0}',
+        'Every window is even so far.': 'كل النوافذ متساوية لحد دلوقتي.',
+        '{0}: {1} completed out of {2}': '{0}: خلّصت {1} من {2}',
+        '{0}: nothing logged yet': '{0}: لسه مفيش تسجيل',
+        'Now in the {0} window · {1} of habits finished there (7 days)':
+          'دلوقتي في نافذة {0} · بتخلّص {1} من عاداتك فيها (٧ أيام)',
+        'Now in the {0} window · nothing logged there yet':
+          'دلوقتي في نافذة {0} · لسه مفيش حاجة متسجّلة فيها',
       };
       const EN = {
         'Prayer fraction': '{0} of {1}',
@@ -3181,6 +3272,9 @@
         habits: [],
         tracking: {},
         prayers: {},
+        // When each prayer was marked: { 'YYYY-MM-DD': { Fajr: ISO, ... } }. Only the moment is
+        // stored; the consistency windows and their rates are computed on read.
+        prayerMarks: {},
         weights: {},
         goals: [
           { id: 1, name: 'Exercise', value: 0, target: 4 },
@@ -3222,6 +3316,7 @@
           journal: Array.isArray(s.journal) ? s.journal : [],
           tracking: s.tracking && typeof s.tracking === 'object' ? s.tracking : {},
           prayers: s.prayers && typeof s.prayers === 'object' ? s.prayers : {},
+          prayerMarks: s.prayerMarks && typeof s.prayerMarks === 'object' ? s.prayerMarks : {},
           reviews: s.reviews && typeof s.reviews === 'object' ? s.reviews : {},
           settings: {
             ...defaults.settings,
@@ -3330,12 +3425,14 @@
         const dates = new Set([
           ...Object.keys(state.tracking || {}),
           ...Object.keys(state.prayers || {}),
+          ...Object.keys(state.prayerMarks || {}),
           ...Object.keys(state.reviews || {}),
           ...Object.keys(state.weights || {}),
         ]);
         dates.forEach((date) => {
           if (!isoDatePattern.test(date)) return;
           const prayerDay = (state.prayers || {})[date] || {};
+          const prayerMarkDay = (state.prayerMarks || {})[date] || {};
           const habitDay = (state.tracking || {})[date] || {};
           const review = (state.reviews || {})[date] || {};
           // Clone: the diff baseline must not alias the live state, or a save looks
@@ -3345,12 +3442,17 @@
             prayers: JSON.parse(JSON.stringify(prayerDay)),
             habits: JSON.parse(JSON.stringify(habitDay)),
           };
+          // The mark times ride inside the day's document, so the conflict guard compares them
+          // with the rest of the day instead of needing a collection of their own.
+          if (Object.keys(prayerMarkDay).length)
+            doc.prayerMarks = JSON.parse(JSON.stringify(prayerMarkDay));
           if (review.mood) doc.mood = String(review.mood).slice(0, 30);
           if (review.proud) doc.proud = String(review.proud).slice(0, 1000);
           const weight = Number((state.weights || {})[date]);
           if (Number.isFinite(weight) && weight > 0) doc.weight = weight;
           if (
             Object.keys(prayerDay).length ||
+            Object.keys(prayerMarkDay).length ||
             Object.keys(habitDay).length ||
             doc.mood ||
             doc.proud ||
@@ -3406,11 +3508,14 @@
           }));
         const tracking = {},
           prayers = {},
+          prayerMarks = {},
           reviews = {},
           weights = {};
         Object.entries(docs.checkins || {}).forEach(([date, day]) => {
           if (day.prayers && Object.keys(day.prayers).length)
             prayers[date] = JSON.parse(JSON.stringify(day.prayers));
+          if (day.prayerMarks && Object.keys(day.prayerMarks).length)
+            prayerMarks[date] = JSON.parse(JSON.stringify(day.prayerMarks));
           if (day.habits && Object.keys(day.habits).length)
             tracking[date] = JSON.parse(JSON.stringify(day.habits));
           const review = {};
@@ -3421,6 +3526,7 @@
         });
         state.tracking = tracking;
         state.prayers = prayers;
+        state.prayerMarks = prayerMarks;
         state.reviews = reviews;
         state.weights = weights;
         state.journal = Object.entries(docs.journals || {})
@@ -3649,6 +3755,10 @@
           else delete target[date];
         };
         put(data.prayers, stored ? JSON.parse(JSON.stringify(stored.prayers || {})) : null);
+        put(
+          data.prayerMarks,
+          stored ? JSON.parse(JSON.stringify(stored.prayerMarks || {})) : null,
+        );
         put(data.tracking, stored ? JSON.parse(JSON.stringify(stored.habits || {})) : null);
         const review = {};
         if (stored && stored.mood) review.mood = stored.mood;
@@ -3960,6 +4070,120 @@
             button.addEventListener('click', () => setMood(button.dataset.mood)),
           );
       }
+      // ---- Prayer-anchored consistency windows ----
+      // The day is split where the user actually marked each prayer: Fajr→Dhuhr, Dhuhr→Maghrib,
+      // and Maghrib→the end of the day. A day with no marks falls back to fixed local hours
+      // (5-11, 11-16, 16-22). Only the marks are stored; every window and rate below is computed
+      // on read, so this feature cannot create a save conflict of its own.
+      const WINDOW_KEYS = ['fajr', 'dhuhr', 'maghrib'];
+      const WINDOW_ANCHORS = ['Fajr', 'Dhuhr', 'Maghrib'];
+      const WINDOW_LABELS = { fajr: 'After Fajr', dhuhr: 'After Dhuhr', maghrib: 'After Maghrib' };
+      const WINDOW_FALLBACK = [
+        [5, 11],
+        [11, 16],
+        [16, 22],
+      ];
+      const windowDayAt = (date, hour) => {
+        const [year, month, day] = String(date).split('-').map(Number);
+        return new Date(year, month - 1, day, hour, 0, 0, 0);
+      };
+      function windowBounds(date) {
+        const fallback = (index, edge) => windowDayAt(date, WINDOW_FALLBACK[index][edge]);
+        const mark = (name) => {
+          const at = new Date((data.prayerMarks || {})[date]?.[name] || '');
+          return Number.isNaN(at.getTime()) ? null : at;
+        };
+        const last = new Date(windowDayAt(shiftIso(date, 1), 0).getTime() - 1);
+        const bounds = {};
+        WINDOW_KEYS.forEach((key, index) => {
+          let start = mark(WINDOW_ANCHORS[index]) || fallback(index, 0);
+          let stop =
+            index === WINDOW_KEYS.length - 1
+              ? last
+              : mark(WINDOW_ANCHORS[index + 1]) || fallback(index, 1);
+          // A prayer marked late can leave a mark after the next boundary. An inverted window
+          // would file every habit under the wrong name, so that window keeps its fixed hours.
+          if (start >= stop) {
+            start = fallback(index, 0);
+            stop = index === WINDOW_KEYS.length - 1 ? last : fallback(index, 1);
+          }
+          bounds[key] = { start, end: stop };
+        });
+        return bounds;
+      }
+      function windowForTime(date, at) {
+        const bounds = windowBounds(date);
+        for (const key of WINDOW_KEYS) if (at < bounds[key].end) return key;
+        return WINDOW_KEYS[WINDOW_KEYS.length - 1];
+      }
+      function habitWindow(date, habitId) {
+        const entry = (data.tracking[date] || {})[habitId];
+        if (!entry || !entry.loggedAt) return null;
+        const at = new Date(entry.loggedAt);
+        if (Number.isNaN(at.getTime())) return null;
+        return windowForTime(date, at);
+      }
+      function prayerWindowStats(days) {
+        const stats = {};
+        WINDOW_KEYS.forEach((key) => (stats[key] = { logged: 0, total: 0, pct: 0 }));
+        (days || []).forEach((date) => {
+          if (!isoDatePattern.test(date)) return;
+          const entries = data.tracking[date] || {};
+          Object.keys(entries).forEach((habitId) => {
+            const entry = entries[habitId];
+            if (!entry || !entry.loggedAt) return;
+            const key = habitWindow(date, habitId);
+            if (!key) return;
+            stats[key].total++;
+            if (entry.completed) stats[key].logged++;
+          });
+        });
+        WINDOW_KEYS.forEach((key) => {
+          const entry = stats[key];
+          entry.pct = entry.total ? Math.round((100 * entry.logged) / entry.total) : 0;
+        });
+        return stats;
+      }
+      function weakestWindow(stats) {
+        let weakest = null;
+        WINDOW_KEYS.forEach((key) => {
+          const entry = stats && stats[key];
+          if (!entry || !entry.total) return;
+          if (!weakest || entry.pct < stats[weakest].pct) weakest = key;
+        });
+        return weakest;
+      }
+      function lastDays(count, end = DAY()) {
+        return Array.from({ length: count }, (_, i) => shiftIso(end, i - count + 1));
+      }
+      function renderWindowCard() {
+        const holder = $('windowCard');
+        if (!holder) return;
+        const week = prayerWindowStats(lastDays(7)),
+          month = prayerWindowStats(lastDays(28));
+        holder.hidden = false;
+        if (!WINDOW_KEYS.some((key) => week[key].total || month[key].total)) {
+          holder.innerHTML = `<b class="windowTitle">${esc(t('Prayer windows'))}</b><p class="windowNote">${esc(t('Log a habit and your prayer windows show up here.'))}</p>`;
+          return;
+        }
+        const weakest = weakestWindow(week) || weakestWindow(month);
+        holder.innerHTML =
+          `<div class="windowHead"><b class="windowTitle">${esc(t('Prayer windows'))}</b><small>${esc(t('Habits finished, last 7 days · 28 days in grey'))}</small></div>` +
+          WINDOW_KEYS.map((key) => {
+            const w = week[key],
+              m = month[key],
+              // A window nobody logged in shows a dash, not 0%, so an empty evening never reads
+              // as a failed one.
+              pct = w.total ? w.pct : m.total ? m.pct : null,
+              name = t(WINDOW_LABELS[key]),
+              label =
+                pct === null
+                  ? t('{0}: nothing logged yet', name)
+                  : t('{0}: {1} completed out of {2}', name, num(w.logged), num(w.total));
+            return `<div class="windowRow${key === weakest ? ' windowWeak' : ''}" role="group" aria-label="${esc(label)}"><b>${esc(name)}</b><div class="windowBar" aria-hidden="true"><i style="width:${pct === null ? 0 : Math.max(0, Math.min(100, pct))}%"></i></div><bdi class="digits windowPct">${pct === null ? '·' : percent(pct)}</bdi><small class="digits windowMonth">${m.total ? percent(m.pct) : '·'}</small></div>`;
+          }).join('') +
+          `<p class="windowNote">${esc(weakest ? t('Weakest window: {0}', t(WINDOW_LABELS[weakest])) : t('Every window is even so far.'))}</p>`;
+      }
       function renderWeekOverview(days) {
         const logged = days.filter((day) => day.score !== null);
         const average = logged.length
@@ -4050,6 +4274,22 @@
         $('checkSummary').textContent = t('Check-in count', num(s.done), num(s.list.length));
         if (!proudDirty) $('proudInput').value = data.reviews[DAY()]?.proud || '';
         renderPrayerCard(data.prayers[DAY()] || {});
+        // One line naming the window the user is in right now and how often habits get finished
+        // in that window, so the week's card has an anchor on the daily screen.
+        const windowLine = $('windowLine');
+        if (windowLine) {
+          const windowKey = windowForTime(DAY(), new Date()),
+            windowWeek = prayerWindowStats(lastDays(7))[windowKey],
+            windowLabel = t(WINDOW_LABELS[windowKey]);
+          windowLine.hidden = false;
+          windowLine.textContent = windowWeek.total
+            ? t(
+                'Now in the {0} window · {1} of habits finished there (7 days)',
+                windowLabel,
+                percent(windowWeek.pct),
+              )
+            : t('Now in the {0} window · nothing logged there yet', windowLabel);
+        }
         renderHabitHighlights(s, tr);
         const groups = {};
         s.list.forEach((h) => (groups[h.category] ??= []).push(h));
@@ -4091,6 +4331,14 @@
       function setPrayer(name, value, date = DAY()) {
         data.prayers[date] ??= {};
         data.prayers[date][name] = value;
+        // Keep the moment the prayer was marked, which is what anchors the day's windows. Clearing
+        // a prayer back to Not Tracked drops its mark, so a window never anchors on a stale tap.
+        data.prayerMarks ??= {};
+        data.prayerMarks[date] ??= {};
+        if (prayerStatuses.slice(1).includes(value))
+          data.prayerMarks[date][name] = new Date().toISOString();
+        else delete data.prayerMarks[date][name];
+        if (!Object.keys(data.prayerMarks[date]).length) delete data.prayerMarks[date];
         persist();
       }
       function setMood(mood) {
@@ -4880,6 +5128,7 @@
           points = weightPoints(weights);
         const bestDate = renderWeekOverview(days);
         $('weekSummary').textContent = weekSummary(days, weights, points);
+        renderWindowCard();
         const dash = '·';
         $('weekCells').innerHTML = days
           .map((d, i) => {
