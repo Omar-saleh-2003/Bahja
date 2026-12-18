@@ -2682,14 +2682,6 @@
           </div>
         </div>
       </section>
-      <section id="calendar" class="view">
-        <div class="card">
-          <h2>Calendar</h2>
-          <p class="muted">Choose a day to review the habits you completed.</p>
-          <div class="calendar" id="calendarGrid"></div>
-          <div id="dayReview"></div>
-        </div>
-      </section>
       <section id="progress" class="view">
         <div class="levelSwitch" role="group" aria-label="Progress level">
           <button type="button" data-level="week" aria-pressed="true">Week</button>
@@ -2697,6 +2689,14 @@
           <button type="button" data-level="habit" aria-pressed="false">One habit</button>
         </div>
         <div id="levelBody"></div>
+        <section id="calendar" hidden>
+          <div class="card">
+            <h2>Calendar</h2>
+            <p class="muted">Choose a day to review the habits you completed.</p>
+            <div class="calendar" id="calendarGrid"></div>
+            <div id="dayReview"></div>
+          </div>
+        </section>
         <div id="weekBody">
         <div class="grid grid3" id="kpis"></div>
         <div class="grid grid2 space-before">
@@ -5156,6 +5156,14 @@
           .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.level === progressLevel)));
         const weekBody = $('weekBody');
         if (weekBody) weekBody.hidden = progressLevel !== 'week';
+        // The month is where a calendar earns its space: it shows which days were short, not just
+        // how many. In the week view it only took room from the numbers.
+        const calendar = $('calendar');
+        if (calendar) calendar.hidden = progressLevel !== 'month';
+        // The week panel is the week level's own body. Leaving it under the month and the single
+        // habit made the switch look like it changed nothing.
+        const weekPanel = $('week');
+        if (weekPanel) weekPanel.hidden = progressLevel !== 'week';
         renderProgress();
       }
       function levelDays(count) {
@@ -5230,6 +5238,7 @@
           box.innerHTML = '';
           return;
         }
+        if (progressLevel === 'month') renderCalendar();
         box.innerHTML = progressLevel === 'month' ? renderMonthLevel() : renderHabitLevel();
         const pick = $('habitPickSelect');
         if (pick)
@@ -6040,7 +6049,7 @@
       // month, so nothing that used to live behind its own tab is dropped.
       const VIEW_TABS = {
         today: ['today'],
-        progress: ['progress', 'week', 'calendar'],
+        progress: ['progress', 'week'],
         journal: ['journal'],
         habits: ['habits'],
       };
@@ -7317,6 +7326,12 @@
       background: var(--card);
       color: var(--text);
       box-shadow: var(--shadow-card);
+    }
+    /* The week panel is a .view with its own display rule, which beats the hidden attribute:
+       without this the panel stayed on screen under the month and the single habit. */
+    #week[hidden],
+    #calendar[hidden] {
+      display: none !important;
     }
     .habitPick {
       display: flex;
