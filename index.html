@@ -1372,6 +1372,18 @@
         color: #3b240e;
         box-shadow: 0 16px 30px -14px #f2941bc0;
       }
+      .prayerHero.night {
+        background: linear-gradient(150deg, #33456b, #182338);
+        color: #eaf0fb;
+        box-shadow: 0 16px 30px -14px #182338c0;
+      }
+      .prayerHero.night .prayerHeroText,
+      .prayerHero.night .prayerHeroLabel {
+        color: #c9d7ef;
+      }
+      .prayerHero.night .prayerProgress i {
+        background: #ffffff2e;
+      }
       .prayerSun {
         position: absolute;
         z-index: -1;
@@ -4061,6 +4073,7 @@
 
       // Bahja visual components. They only read the existing tracker values.
       const BAHJA_ART = {
+        moon: '<svg width="155" height="155" viewBox="0 0 100 100"><path d="M63 16a35 35 0 1 0 21 63 39 39 0 0 1-21-63z" fill="#fff" fill-opacity=".2"/><circle cx="78" cy="26" r="2.6" fill="#fff" fill-opacity=".55"/><circle cx="86" cy="44" r="1.7" fill="#fff" fill-opacity=".45"/><circle cx="66" cy="14" r="1.5" fill="#fff" fill-opacity=".4"/></svg>',
         sun: '<svg width="155" height="155" viewBox="0 0 100 100"><circle cx="50" cy="50" r="26" fill="#fff" fill-opacity=".16"/><line x1="84.0" y1="50.0" x2="96.0" y2="50.0" stroke="#fff" stroke-opacity=".28" stroke-width="6" stroke-linecap="round"/><line x1="74.0512011516848" y1="74.03205615758245" x2="82.5398603816912" y2="82.51395833084683" stroke="#fff" stroke-opacity=".28" stroke-width="6" stroke-linecap="round"/><line x1="50.02707510816493" y1="83.99998921968238" x2="50.03663102869373" y2="95.9999854148644" stroke="#fff" stroke-opacity=".28" stroke-width="6" stroke-linecap="round"/><line x1="25.987104076119824" y1="74.07033089404669" x2="17.51196433827976" y2="82.56574179782788" stroke="#fff" stroke-opacity=".28" stroke-width="6" stroke-linecap="round"/><line x1="16.00004312126366" y1="50.05415019916055" x2="4.0000583405331795" y2="50.0732620341584" stroke="#fff" stroke-opacity=".28" stroke-width="6" stroke-linecap="round"/><line x1="25.910554627462727" y1="26.00627953727179" x2="17.40839743715545" y2="17.53790760925007" stroke="#fff" stroke-opacity=".28" stroke-width="6" stroke-linecap="round"/><line x1="49.91877474418243" y1="16.00009702281759" x2="49.89010700683505" y2="4.000131266164971" stroke="#fff" stroke-opacity=".28" stroke-width="6" stroke-linecap="round"/><line x1="73.97452978628638" y1="25.89145542496463" x2="82.43612853438745" y2="17.382557339658028" stroke="#fff" stroke-opacity=".28" stroke-width="6" stroke-linecap="round"/></svg>',
         faces: [
           [
@@ -4112,8 +4125,8 @@
           Missed: t('Missed'),
         };
         $('prayerCard').innerHTML = `
-          <div class="prayerHero">
-            <div class="prayerSun" aria-hidden="true">${BAHJA_ART.sun}</div>
+          <div class="prayerHero${nightNow() ? ' night' : ''}">
+            <div class="prayerSun" aria-hidden="true">${nightNow() ? BAHJA_ART.moon : BAHJA_ART.sun}</div>
             <div class="prayerHeroLabel">${esc(t('Prayer check-in'))}</div>
             <h2 class="prayerHeroValue">${esc(t('Prayer fraction', num(completed), num(list.length)))}</h2>
             <p class="prayerHeroText">${esc(touched === list.length ? t('Prayer log complete') : t('Prayer log note'))}</p>
@@ -4334,6 +4347,11 @@
       function systemPrefersDark() {
         return !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
       }
+      // The card follows the sky: a sun through the day, a moon at night.
+      const nightNow = () => {
+        const hour = new Date().getHours();
+        return hour < 6 || hour >= 18;
+      };
       function isDarkTheme() {
         const theme = data.settings.theme;
         if (theme === 'dark') return true;
