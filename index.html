@@ -3079,6 +3079,10 @@
         document.documentElement.dir = isArabic() ? 'rtl' : 'ltr';
         document.title = t('AKP - Omar Life Tracker');
         staticLabels.forEach((fn) => fn());
+        // The add-habit dropdowns and the auth button are built in script, so they keep the
+        // previous language until the page is reloaded. Rebuild them with the new one.
+        if ($('newHabitCat')) initHabitFormSelects();
+        setAuthMode(authMode);
         document
           .querySelectorAll('#languageSwitch [data-language]')
           .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.language === lang)));
