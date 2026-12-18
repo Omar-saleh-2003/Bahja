@@ -3577,6 +3577,7 @@
         lastSavedDocs = docs;
         if (conflicts.size) {
           conflicts.forEach((stored, key) => pendingConflicts.set(key, stored));
+          saveConflicts();
           showConflictNotice();
         }
       }
@@ -3612,9 +3613,35 @@
         const bar = $('syncConflict');
         if (bar) bar.style.display = 'none';
       }
+      const conflictsKey = () => stateKey() + ':conflicts';
+      // The pending choice has to survive closing the app, or the next open would treat the
+      // held-back edit as saved and the notice would be gone.
+      function saveConflicts() {
+        try {
+          const plain = {};
+          pendingConflicts.forEach((stored, key) => {
+            plain[key] = stored === undefined ? null : stored;
+          });
+          localStorage.setItem(conflictsKey(), JSON.stringify(plain));
+        } catch (error) {
+          console.warn('Could not store the pending conflicts', error);
+        }
+      }
+      function loadConflicts() {
+        try {
+          const raw = localStorage.getItem(conflictsKey());
+          pendingConflicts = raw ? new Map(Object.entries(JSON.parse(raw) || {})) : new Map();
+        } catch (error) {
+          pendingConflicts = new Map();
+        }
+        if (pendingConflicts.size) showConflictNotice();
+      }
       function clearConflicts() {
         pendingConflicts = new Map();
         hideConflictNotice();
+        try {
+          localStorage.removeItem(conflictsKey());
+        } catch (error) {}
       }
       function applyStoredCheckin(date, stored) {
         const put = (target, value) => {
@@ -5166,6 +5193,7 @@
         lockApp(false);
         $('startGate').hidden = true;
         loadLocal();
+        loadConflicts();
         try {
           localPending = localStorage.getItem(pendingKey()) === '1';
         } catch (error) {}
