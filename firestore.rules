@@ -35,13 +35,15 @@ service cloud.firestore {
     }
 
     function okCheckin(d, day) {
-      return d.keys().hasOnly(['date', 'prayers', 'habits', 'mood', 'proud', 'weight'])
+      return d.keys().hasOnly(['date', 'prayers', 'habits', 'mood', 'proud', 'weight', 'prayerMarks'])
         && d.date is string && d.date == day
         && d.prayers is map && d.prayers.size() <= 10
         && d.habits is map && d.habits.size() <= 200
         && (!('mood' in d.keys()) || (d.mood is string && d.mood.size() <= 30))
         && (!('proud' in d.keys()) || (d.proud is string && d.proud.size() <= 1000))
-        && (!('weight' in d.keys()) || (d.weight is number && d.weight > 0 && d.weight < 500));
+        && (!('weight' in d.keys()) || (d.weight is number && d.weight > 0 && d.weight < 500))
+        && (!('prayerMarks' in d.keys())
+          || (d.prayerMarks is map && d.prayerMarks.size() <= 10));
     }
 
     function okJournal(d) {
