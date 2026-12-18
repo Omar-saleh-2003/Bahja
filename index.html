@@ -227,7 +227,10 @@
           justify-content: flex-end;
         }
         .habitEditToggle b {
-          max-width: 40%;
+          max-width: 54%;
+        }
+        .habitEditToggle .cueChip {
+          flex: 1 1 0;
         }
       }
     </style>
@@ -3322,6 +3325,7 @@
         '{0} completions in the last 8 weeks': '{0} مرة في آخر ٨ أسابيع',
         'Add a habit and its goal appears here.': 'ضيف عادة، وهدفها هيظهر هنا.',
         'This week · {0} to go': 'الأسبوع ده · باقي {0}',
+        'Done for this week': 'خلصت الأسبوع ده',
         Skip: 'تخطّي',
         'Step {0} of {1}': 'خطوة {0} من {1}',
         Back: 'رجوع',
@@ -5202,7 +5206,7 @@
         $('goalsGrid').innerHTML = goals
           .map(
             (goal) =>
-              `<div class="card goalCard"><div class="entryHead"><b>${esc(t(goal.name))}</b><bdi class="digits" dir="ltr">${num(goal.value)}/${num(goal.target)}</bdi></div><div class="bar"><i style="width:${goal.pct}%"></i></div><p class="muted small">${esc(t('This week · {0} to go', num(Math.max(0, goal.target - goal.value))))}</p></div>`,
+              `<div class="card goalCard"><div class="entryHead"><b>${esc(t(goal.name))}</b><bdi class="digits" dir="ltr">${num(goal.value)}/${num(goal.target)}</bdi></div><div class="bar"><i style="width:${goal.pct}%"></i></div><p class="muted small">${esc(goal.value >= goal.target ? t('Done for this week') : t('This week · {0} to go', num(goal.target - goal.value)))}</p></div>`,
           )
           .join('');
       }
@@ -5463,7 +5467,9 @@
         const windowChip = row.querySelector('.windowChip');
         const cueChip = row.querySelector('.cueChip');
         if (windowChip) windowChip.textContent = t(CUE_WINDOW_LABELS[cue.window]);
-        if (cueChip) cueChip.textContent = cue.cue ? '«' + cue.cue + '»' : t('No cue');
+        // A dash reads as "nothing here" without spending the width a sentence needs on a 320
+        // screen, where the chip is the first thing to be clipped.
+        if (cueChip) cueChip.textContent = cue.cue ? '«' + cue.cue + '»' : '—';
       }
       // Which habit's fields are open. A change re-renders the whole list, so the state has to
       // live outside the DOM or the row would close under the person's hands.
@@ -5478,7 +5484,7 @@
         box.innerHTML = data.habits
           .map(
             (h, index) =>
-              `<div class="habitEditRow${h.active ? '' : ' paused'}" data-habit-row="${esc(h.id)}"><button type="button" class="habitEditToggle" data-expand="${esc(h.id)}" aria-expanded="${openEdits.has(h.id) ? 'true' : 'false'}" aria-controls="editBody-${esc(h.id)}"><b>${esc(t(h.name))}</b><span class="windowChip">${esc(t(CUE_WINDOW_LABELS[cueOf(h.id).window]))}</span><small class="cueChip">${cueOf(h.id).cue ? '«' + esc(cueOf(h.id).cue) + '»' : esc(t('No cue'))}</small><span class="caret" aria-hidden="true">${openEdits.has(h.id) ? '▾' : '▸'}</span></button><div class="habitEditBody" id="editBody-${esc(h.id)}"${openEdits.has(h.id) ? '' : ' hidden'}><input value="${esc(h.name)}" maxlength="120" data-name="${esc(h.id)}" aria-label="${esc(t('Habit name'))}"><select data-cat="${esc(h.id)}" aria-label="${esc(t('Category'))}">${habitOptions(HABIT_CATEGORIES, h.category)}</select><select data-freq="${esc(h.id)}" aria-label="${esc(t('Frequency'))}">${habitOptions(HABIT_FREQUENCIES, h.frequency)}</select><select data-unit="${esc(h.id)}" aria-label="${esc(t('Unit'))}">${habitOptions(HABIT_UNITS, h.unit)}</select><select data-window="${esc(h.id)}" aria-label="${esc(t('When'))}">${CUE_WINDOWS.map((key) => `<option value="${key}"${cueOf(h.id).window === key ? ' selected' : ''}>${esc(t(CUE_WINDOW_LABELS[key]))}</option>`).join('')}</select><input value="${esc(cueOf(h.id).cue)}" maxlength="60" placeholder="${esc(t('A cue you will notice'))}" data-cue="${esc(h.id)}" aria-label="${esc(t('Cue'))}"><div class="habitEditActions"><button type="button" class="secondary small" data-up="${esc(h.id)}" ${index === 0 ? 'disabled' : ''} aria-label="${esc(t('Move up'))}" title="${esc(t('Move up'))}">↑</button><button type="button" class="secondary small" data-down="${esc(h.id)}" ${index === data.habits.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Move down'))}" title="${esc(t('Move down'))}">↓</button><button type="button" class="secondary small" data-pause="${esc(h.id)}" aria-label="${esc(t(h.active ? 'Pause' : 'Resume'))}" title="${esc(t(h.active ? 'Pause' : 'Resume'))}">${h.active ? '⏸' : '▶'}</button><button type="button" class="secondary small" data-del="${esc(h.id)}" aria-label="${esc(t('Remove'))}" title="${esc(t('Remove'))}">✕</button></div></div></div>`,
+              `<div class="habitEditRow${h.active ? '' : ' paused'}" data-habit-row="${esc(h.id)}"><button type="button" class="habitEditToggle" data-expand="${esc(h.id)}" aria-expanded="${openEdits.has(h.id) ? 'true' : 'false'}" aria-controls="editBody-${esc(h.id)}"><b>${esc(t(h.name))}</b><span class="windowChip">${esc(t(CUE_WINDOW_LABELS[cueOf(h.id).window]))}</span><small class="cueChip">${cueOf(h.id).cue ? '«' + esc(cueOf(h.id).cue) + '»' : '—'}</small><span class="caret" aria-hidden="true">${openEdits.has(h.id) ? '▾' : '▸'}</span></button><div class="habitEditBody" id="editBody-${esc(h.id)}"${openEdits.has(h.id) ? '' : ' hidden'}><input value="${esc(h.name)}" maxlength="120" data-name="${esc(h.id)}" aria-label="${esc(t('Habit name'))}"><select data-cat="${esc(h.id)}" aria-label="${esc(t('Category'))}">${habitOptions(HABIT_CATEGORIES, h.category)}</select><select data-freq="${esc(h.id)}" aria-label="${esc(t('Frequency'))}">${habitOptions(HABIT_FREQUENCIES, h.frequency)}</select><select data-unit="${esc(h.id)}" aria-label="${esc(t('Unit'))}">${habitOptions(HABIT_UNITS, h.unit)}</select><select data-window="${esc(h.id)}" aria-label="${esc(t('When'))}">${CUE_WINDOWS.map((key) => `<option value="${key}"${cueOf(h.id).window === key ? ' selected' : ''}>${esc(t(CUE_WINDOW_LABELS[key]))}</option>`).join('')}</select><input value="${esc(cueOf(h.id).cue)}" maxlength="60" placeholder="${esc(t('A cue you will notice'))}" data-cue="${esc(h.id)}" aria-label="${esc(t('Cue'))}"><div class="habitEditActions"><button type="button" class="secondary small" data-up="${esc(h.id)}" ${index === 0 ? 'disabled' : ''} aria-label="${esc(t('Move up'))}" title="${esc(t('Move up'))}">↑</button><button type="button" class="secondary small" data-down="${esc(h.id)}" ${index === data.habits.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Move down'))}" title="${esc(t('Move down'))}">↓</button><button type="button" class="secondary small" data-pause="${esc(h.id)}" aria-label="${esc(t(h.active ? 'Pause' : 'Resume'))}" title="${esc(t(h.active ? 'Pause' : 'Resume'))}">${h.active ? '⏸' : '▶'}</button><button type="button" class="secondary small" data-del="${esc(h.id)}" aria-label="${esc(t('Remove'))}" title="${esc(t('Remove'))}">✕</button></div></div></div>`,
           )
           .join('');
         box.querySelectorAll('[data-name]').forEach((el) =>
@@ -7539,6 +7545,17 @@
     #week[hidden],
     #calendar[hidden] {
       display: none !important;
+    }
+    /* The desktop day was stretching its three rows to the full viewport height, so on a tall
+       screen the cards sat at the top of very tall rows and the rest read as empty page. */
+    @media (min-width: 900px) {
+      #today.active {
+        grid-template-rows: auto auto auto;
+        align-content: start;
+      }
+      #today .habitSpotlight .habitTiles {
+        flex: 0 1 auto;
+      }
     }
     .habitPick {
       display: flex;
