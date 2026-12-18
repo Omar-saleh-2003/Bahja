@@ -3574,9 +3574,14 @@
           timezone: String(settings.timezone || browserTimezone()).slice(0, 60),
           // The profile rules accept only a fixed set of keys, so the prayer mode travels in the
           // prayerMethod field until a rules deploy can add a field of its own.
-          prayerMethod: ['five', 'day', 'none'].includes(settings.prayerMode)
-            ? settings.prayerMode
-            : 'five',
+          // 'five' keeps the legacy value so an existing account's stored profile still matches
+          // what this device knows, and the conflict guard does not see a change that is not there.
+          prayerMethod:
+            settings.prayerMode === 'day'
+              ? 'day'
+              : settings.prayerMode === 'none'
+                ? 'none'
+                : 'Egyptian',
           theme: ['light', 'dark', 'system'].includes(settings.theme) ? settings.theme : 'system',
           tone: String(settings.tone || 'balanced').slice(0, 30),
         };
@@ -3636,9 +3641,12 @@
           theme: profile.theme || 'system',
           language: profile.locale === 'en' ? 'en' : 'ar',
           timezone: profile.timezone || browserTimezone(),
-          prayerMode: ['five', 'day', 'none'].includes(profile.prayerMethod)
-            ? profile.prayerMethod
-            : 'five',
+          prayerMode:
+            profile.prayerMethod === 'day'
+              ? 'day'
+              : profile.prayerMethod === 'none'
+                ? 'none'
+                : 'five',
           tone: profile.tone || 'balanced',
         };
         return state;
