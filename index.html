@@ -5059,6 +5059,16 @@
           loggedAt: new Date().toISOString(),
         };
         const done = Boolean(data.tracking[d][id].completed);
+        // Paint the tick on the button that was pressed before anything else happens. The full
+        // render still runs below, but a slow or failing write must never leave the person
+        // looking at an unticked habit they just ticked.
+        document.querySelectorAll('[data-toggle-habit="' + id + '"]').forEach((button) => {
+          button.classList.toggle('done', done);
+          button.setAttribute('aria-pressed', String(done));
+          const row = button.parentElement;
+          const label = row && row.querySelector('.grow b');
+          if (label) label.classList.toggle('doneText', done);
+        });
         persist();
         if (done) logFirstValue('habit');
       }
