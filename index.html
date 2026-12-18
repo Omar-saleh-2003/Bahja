@@ -2106,6 +2106,32 @@
     </script>
   </head>
   <body>
+    <script>
+      // Paint the stored theme before the first frame. The account loads a moment later, and a
+      // dark-mode user should not get a white flash (or a light app if that load is slow).
+      (function () {
+        try {
+          var theme = null;
+          for (var i = 0; i < localStorage.length; i++) {
+            var key = localStorage.key(i) || '';
+            if (key.indexOf('akpLifeTrackerDataV2:') !== 0) continue;
+            if (/:(conflicts|languageChoice)$/.test(key)) continue;
+            var raw = localStorage.getItem(key);
+            if (!raw || raw.charAt(0) !== '{') continue;
+            var stored = JSON.parse(raw);
+            if (stored && stored.settings && stored.settings.theme) {
+              theme = stored.settings.theme;
+              break;
+            }
+          }
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var dark = theme === 'dark' || ((!theme || theme === 'system') && prefersDark);
+          if (dark) document.body.classList.add('dark');
+          document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
+        } catch (error) {}
+      })();
+    </script>
     <div class="authGate" id="authGate">
       <div class="authCard">
         <h1>Omar Life Tracker</h1>
@@ -4271,6 +4297,8 @@
       function render() {
         const dark = isDarkTheme();
         document.body.classList.toggle('dark', dark);
+        // Native controls and scrollbars follow this, not the palette.
+        document.documentElement.style.colorScheme = dark ? 'dark' : 'light';
         document.querySelector('meta[name=theme-color]').content = dark ? '#1a140e' : '#fff6ea';
         $('themeBtn').textContent = dark ? '☀' : '☾';
         $('themeSelect').value = data.settings.theme || 'system';
@@ -5351,6 +5379,12 @@
         $('audioUpload').addEventListener('change', uploadAudio);
         $('themeBtn').addEventListener('click', () => {
           data.settings.theme = isDarkTheme() ? 'light' : 'dark';
+          persist();
+        });
+        // The dropdown has to take effect the moment it changes: waiting for "save settings" made
+        // the theme look broken, and a reload in between put the old one back.
+        $('themeSelect').addEventListener('change', () => {
+          data.settings.theme = $('themeSelect').value;
           persist();
         });
         if (window.matchMedia) {
