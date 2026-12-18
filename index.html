@@ -3131,6 +3131,11 @@
         return x.toISOString().slice(0, 10);
       };
       const DAY = () => localDate(new Date());
+      // Shift an ISO day key by whole days without leaving the local calendar.
+      const shiftIso = (iso, days) => {
+        const [year, month, day] = String(iso).split('-').map(Number);
+        return localDate(new Date(year, month - 1, day + days, 12));
+      };
       const esc = (value) =>
         String(value ?? '').replace(
           /[&<>"']/g,
@@ -3966,8 +3971,8 @@
           .forEach((el) => el.addEventListener('click', () => habitModal(el.dataset.openHabit)));
         renderMoodFaces(data.reviews[DAY()]?.mood);
       }
-      function toggleHabit(id) {
-        const d = DAY();
+      function toggleHabit(id, date = DAY()) {
+        const d = date;
         data.tracking[d] ??= {};
         data.tracking[d][id] = {
           ...(data.tracking[d][id] || {}),
@@ -3976,9 +3981,9 @@
         };
         persist();
       }
-      function setPrayer(name, value) {
-        data.prayers[DAY()] ??= {};
-        data.prayers[DAY()][name] = value;
+      function setPrayer(name, value, date = DAY()) {
+        data.prayers[date] ??= {};
+        data.prayers[date][name] = value;
         persist();
       }
       function setMood(mood) {
@@ -4042,11 +4047,48 @@
           .forEach((btn) => btn.addEventListener('click', () => dayReview(btn.dataset.date)));
       }
       function dayReview(date) {
-        $('dayReview').dataset.date = date;
+        const holder = $('dayReview');
+        holder.dataset.date = date;
         const tr = data.tracking[date] || {},
           items = data.habits.filter((h) => tr[h.id]?.completed);
-        $('dayReview').innerHTML =
-          `<div class="entry"><b>${esc(t('Day completion', isoLabel(date), percent(statsFor(date).pct)))}</b>${items.length ? items.map((h) => `<p>✓ ${esc(t(h.name))}${tr[h.id].value ? ` (${esc(num(tr[h.id].value))} ${esc(t(h.unit))})` : ''}</p>`).join('') : `<p class="muted">${esc(t('No completed habits recorded.'))}</p>`}</div>`;
+        const summary = `<div class="entry"><b>${esc(t('Day completion', isoLabel(date), percent(statsFor(date).pct)))}</b>${items.length ? items.map((h) => `<p>✓ ${esc(t(h.name))}${tr[h.id].value ? ` (${esc(num(tr[h.id].value))} ${esc(t(h.unit))})` : ''}</p>`).join('') : `<p class="muted">${esc(t('No completed habits recorded.'))}</p>`}</div>`;
+        // A missed day can be filled in from here, but only for the last week: older days are
+        // read-only so the log is not rewritten from memory months later.
+        const editable = date <= DAY() && date >= shiftIso(DAY(), -6);
+        if (!editable) {
+          holder.innerHTML = summary;
+          return;
+        }
+        const prayers = data.prayers[date] || {};
+        const list = data.habits.filter((h) => h.active);
+        holder.innerHTML =
+          summary +
+          `<div class="entry"><b>${esc(t('Prayer check-in'))}</b><div class="prayerChips">${prayerNames
+            .map((name) => {
+              const value = prayerStatuses.includes(prayers[name]) ? prayers[name] : 'Not Tracked';
+              return `<label class="prayerChip${prayerCompleted(value) ? ' logged' : ''}"><b>${esc(t(name))}</b><select data-day-prayer="${name}" aria-label="${esc(t(name))}">${prayerStatuses.map((status) => `<option value="${status}" ${status === value ? 'selected' : ''}>${esc(t(status))}</option>`).join('')}</select></label>`;
+            })
+            .join('')}</div></div>` +
+          `<div class="entry"><b>${esc(t('Habits'))}</b>${list.length
+            ? list
+                .map(
+                  (h) =>
+                    `<div class="habit"><button class="check ${tr[h.id]?.completed ? 'done' : ''}" type="button" data-day-habit="${esc(h.id)}" aria-label="${esc(t(h.name))}" aria-pressed="${Boolean(tr[h.id]?.completed)}">✓</button><div class="grow"><b>${esc(t(h.name))}</b></div></div>`,
+                )
+                .join('')
+            : `<p class="muted">${esc(t('No active habits.'))}</p>`}</div>`;
+        holder.querySelectorAll('[data-day-habit]').forEach((btn) =>
+          btn.addEventListener('click', () => {
+            toggleHabit(btn.dataset.dayHabit, date);
+            dayReview(date);
+          }),
+        );
+        holder.querySelectorAll('[data-day-prayer]').forEach((select) =>
+          select.addEventListener('change', () => {
+            setPrayer(select.dataset.dayPrayer, select.value, date);
+            dayReview(date);
+          }),
+        );
       }
       function renderGoals() {
         $('goalSummary').textContent = t(
