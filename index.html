@@ -3886,7 +3886,9 @@
         el.textContent = detail ? t(key, genericError(detail)) : t(key);
         el.className = 'settingsRow ' + state;
         const banner = $('appOfflineBanner');
-        banner.style.display = state === 'disconnected' ? 'block' : 'none';
+        // A held-back change already has its own notice above. Saying the app is offline on top of
+        // it would be a second wrong claim about what has been saved.
+        banner.style.display = state === 'disconnected' && !pendingConflicts.size ? 'block' : 'none';
         if (state === 'disconnected')
           banner.textContent = t(
             localStorageFailed
