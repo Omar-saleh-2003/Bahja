@@ -2793,6 +2793,7 @@
         'This day was changed on another device: {0}. Your edit is still here.':
           'اليوم ده اتغيّر على جهاز تاني: {0}. تعديلك لسه موجود.',
         'Keep my version': 'احتفظ بنسختي',
+        'Waiting for your choice': 'مستني اختيارك',
         'Load the other version': 'هات نسخة الجهاز التاني',
         'Your version is saved': 'نسختك اتحفظت',
         'Loaded the version from the other device':
@@ -3463,7 +3464,9 @@
         for (const date of Object.keys(docs.checkins || {})) {
           if (JSON.stringify(docs.checkins[date]) === JSON.stringify(knownDays[date])) continue;
           try {
-            const snap = await ref.collection('checkins').doc(date).get();
+            // Read the server copy, not this browser's cached one, or a stale cache would
+            // look like the stored version and the newer edits would be lost on reload.
+            const snap = await ref.collection('checkins').doc(date).get({ source: 'server' });
             const stored = snap.exists ? snap.data() : null;
             if (JSON.stringify(stored) !== JSON.stringify(knownDays[date] || null))
               conflicts.set(date, stored);
@@ -3513,6 +3516,11 @@
         $('conflictKeepLocal').textContent = t('Keep my version');
         $('conflictReload').textContent = t('Load the other version');
         bar.style.display = 'flex';
+        const status = $('connectionStatus');
+        if (status) {
+          status.textContent = t('Waiting for your choice');
+          status.className = 'settingsRow disconnected';
+        }
       }
       function hideConflictNotice() {
         const bar = $('syncConflict');
@@ -3559,16 +3567,28 @@
               else delete lastSavedDocs.checkins[date];
             });
           clearConflicts();
+          setConnection('All changes saved to your account', 'connected');
           toast(t('Your version is saved'));
         } catch (error) {
           toast(t('Could not save: {0}', genericError(error)));
         }
       }
-      function loadOtherVersions() {
-        [...pendingConflicts.entries()].forEach(([date, stored]) => applyStoredCheckin(date, stored));
+      async function loadOtherVersions() {
+        const dates = [...pendingConflicts.keys()];
+        for (const date of dates) {
+          let stored = pendingConflicts.get(date);
+          try {
+            const snap = await userRef().collection('checkins').doc(date).get({ source: 'server' });
+            stored = snap.exists ? snap.data() : null;
+          } catch (error) {
+            // Keep the copy we already hold when the server cannot be reached.
+          }
+          applyStoredCheckin(date, stored);
+        }
         clearConflicts();
         saveLocal();
         render();
+        setConnection('Synced with your account', 'connected');
         toast(t('Loaded the version from the other device'));
       }
 
