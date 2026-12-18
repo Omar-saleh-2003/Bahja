@@ -2369,6 +2369,10 @@
       <div class="authCard">
         <h1 data-app="name">بهجة</h1>
         <p class="sub">Sign in to your tracker</p>
+        <p class="authKeepNote" id="authKeepNote" hidden>
+          Your habits and today's first tick are saved on this device. Create the account and they
+          move into it.
+        </p>
         <div class="authTabs" role="group" aria-label="Account action">
           <button type="button" class="secondary" id="authTabSignin" aria-pressed="true">Sign in</button>
           <button type="button" class="secondary" id="authTabSignup" aria-pressed="false">Create account</button>
@@ -6796,6 +6800,29 @@
       // they notice it, and the evidence for starting at one came from loyalty cards, not habits.
       const ONBOARD_STEPS = 6;
       const ONBOARD_START_AT = 0;
+      // The setup now runs before an account exists, so its result waits on the device for one.
+      // The flag is what tells the next screen whether to ask for the account or to start over.
+      // What the setup produced, held in memory until an account exists. Carrying it through
+      // localStorage alone lost the cues when the two keys fell out of step.
+      let pendingSetup = null;
+      const ONBOARD_KEY = () => LOCAL_KEY + ':onboarded';
+      const onboarded = () => {
+        try {
+          return localStorage.getItem(ONBOARD_KEY()) === '1';
+        } catch (error) {
+          return false;
+        }
+      };
+      function markOnboarded() {
+        try {
+          localStorage.setItem(ONBOARD_KEY(), '1');
+        } catch (error) {}
+      }
+      function clearOnboarded() {
+        try {
+          localStorage.removeItem(ONBOARD_KEY());
+        } catch (error) {}
+      }
       const ob = {
         step: 1,
         name: '',
@@ -6917,10 +6944,23 @@
           choice: skipped ? 'skipped' : 'habits-' + chosen.length,
         });
         $('startGate').hidden = true;
-        $('appSidebar').inert = false;
-        $('appMain').inert = false;
-        render();
-        persist();
+        // The habits and the first tick are saved on this device under the plain key. They move
+        // into the account at sign-in, which is the next screen.
+        markOnboarded();
+        saveLocal();
+        pendingSetup = { state: JSON.parse(JSON.stringify(data)), cues: readCues() };
+        showAccountAfterValue();
+      }
+      // The account ask comes after the person has already got something worth keeping.
+      function showAccountAfterValue() {
+        const gate = $('authGate');
+        if (!gate) return;
+        gate.hidden = false;
+        lockApp(true);
+        setAuthMode('signup');
+        const note = $('authKeepNote');
+        if (note) note.hidden = false;
+        $('authEmail')?.focus();
       }
       function obNextStep() {
         if (ob.step === 1) ob.name = ($('obName')?.value || '').trim();
@@ -6968,6 +7008,12 @@
           $('accountEmail').textContent = '';
           lockApp(true);
           render();
+          // Nobody signed in and the setup has not been done yet: the first thing the person sees
+          // is the six questions, not a login form.
+          if (!onboarded()) {
+            $('authGate').hidden = true;
+            showStartGate();
+          }
           return;
         }
         storageSuffix = ':' + currentUser.uid;
@@ -6975,7 +7021,19 @@
         $('accountEmail').textContent = currentUser.email || currentUser.displayName || '';
         lockApp(false);
         $('startGate').hidden = true;
-        loadLocal();
+        const hadLocal = loadLocal();
+        if (!hadLocal && pendingSetup) {
+          // The setup ran before this account existed. Its habits, its first tick and its cues
+          // belong to this person, so they move in rather than being thrown away.
+          data = mergeData(pendingSetup.state);
+          try {
+            localStorage.setItem(stateKey(), JSON.stringify(data));
+            localStorage.setItem(CUES_KEY(), JSON.stringify(pendingSetup.cues || {}));
+          } catch (error) {}
+          noteLocalChange();
+        }
+        pendingSetup = null;
+        clearOnboarded();
         loadConflicts();
         try {
           localPending = localStorage.getItem(pendingKey()) === '1';
@@ -7008,6 +7066,13 @@
           if (loaded.fresh) {
             serverConnected = true;
             render();
+            if (data.habits.length) {
+              // Habits came in from the device: save them up instead of asking for a setup the
+              // person has already done.
+              persist();
+              setConnection('Your habits are saved to your account.', 'connected');
+              return;
+            }
             showStartGate();
             return;
           }
