@@ -2533,6 +2533,11 @@
         <div class="todayColumns">
           <div id="prayerCard" class="card"></div>
           <p id="windowLine" class="windowLine" hidden></p>
+          <div class="streakRow" id="streakRow">
+            <span class="streakNum"><b id="streakNow">0</b> <small id="streakNowLabel">day streak</small></span>
+            <span class="streakNum"><b id="streakBest">0</b> <small id="streakBestLabel">best</small></span>
+            <button type="button" class="secondary small" id="skipDayBtn">Skip today</button>
+          </div>
           <div class="card habitSpotlight">
             <div class="dashHeadline">
               <h2 class="dashboardTitle">Habits</h2>
@@ -3275,6 +3280,12 @@
         'After Fajr': 'بعد الفجر',
         'Any time': 'أي وقت',
         'No cue': 'من غير إشارة',
+        'day streak': 'يوم متتابع',
+        best: 'أطول سلسلة',
+        'Skip today': 'تخطّي النهارده',
+        'Undo skip': 'إلغاء التخطّي',
+        'Today is skipped.': 'النهارده متخطّي.',
+        'Skipped day removed.': 'اتشال تخطّي اليوم.',
         'Needs {0} readings to show a line. You have {1}.':
           'محتاج {0} قراءات عشان يبان خط. عندك {1}.',
         Week: 'الأسبوع',
@@ -4856,7 +4867,68 @@
         renderJournal();
         renderWeek();
       }
+      // A streak is a record, not a debt. Two numbers, and a way to say "not today" that neither
+      // breaks the run nor pretends the day was done. The skip rides inside the day's check-in
+      // document under an id no habit can have, so it follows the account like everything else.
+      const SKIP_ID = '__skip';
+      const daySkipped = (date) => Boolean(data.tracking[date]?.[SKIP_ID]?.completed);
+      const dayCounted = (date) =>
+        Object.entries(data.tracking[date] || {}).some(
+          ([id, entry]) => id !== SKIP_ID && entry && entry.completed,
+        );
+      function streakRun(endDate) {
+        let run = 0;
+        let day = endDate;
+        // Today that is neither ticked nor skipped yet does not break yesterday's run.
+        if (day === DAY() && !dayCounted(day) && !daySkipped(day)) day = shiftIso(day, -1);
+        for (let guard = 0; guard < 3650; guard++) {
+          if (dayCounted(day)) run++;
+          else if (!daySkipped(day)) break;
+          day = shiftIso(day, -1);
+        }
+        return run;
+      }
+      function bestStreak() {
+        const days = Object.keys(data.tracking).sort();
+        let best = 0;
+        let run = 0;
+        let previous = '';
+        for (const day of days) {
+          const counted = dayCounted(day);
+          const skipped = daySkipped(day);
+          if (counted) run = previous && shiftIso(previous, 1) === day ? run + 1 : 1;
+          else if (skipped && previous && shiftIso(previous, 1) === day) {
+            // a skipped day keeps the run alive without adding to it
+          } else run = 0;
+          previous = day;
+          if (run > best) best = run;
+        }
+        return best;
+      }
+      function toggleSkipDay() {
+        const today = DAY();
+        data.tracking[today] ??= {};
+        if (daySkipped(today)) delete data.tracking[today][SKIP_ID];
+        else data.tracking[today][SKIP_ID] = { completed: true, skipped: true };
+        persist();
+        renderToday();
+        toast(t(daySkipped(today) ? 'Today is skipped.' : 'Skipped day removed.'));
+      }
+      function renderStreak() {
+        const row = $('streakRow');
+        if (!row) return;
+        const now = streakRun(DAY());
+        $('streakNow').textContent = num(now);
+        $('streakNowLabel').textContent = t(now === 1 ? 'day streak' : 'day streak');
+        $('streakBest').textContent = num(bestStreak());
+        $('streakBestLabel').textContent = t('best');
+        const skipped = daySkipped(DAY());
+        row.classList.toggle('is-skipped', skipped);
+        $('skipDayBtn').textContent = t(skipped ? 'Undo skip' : 'Skip today');
+        $('skipDayBtn').setAttribute('aria-pressed', String(skipped));
+      }
       function renderToday() {
+        renderStreak();
         const s = statsFor(DAY()),
           tr = data.tracking[DAY()] || {},
           freshStart = s.done === 0;
@@ -6540,6 +6612,7 @@
           });
         $('syncBtn').addEventListener('click', () => syncFromServer(false));
         $('syncBtn2').addEventListener('click', () => syncFromServer(false));
+        if ($('skipDayBtn')) $('skipDayBtn').addEventListener('click', toggleSkipDay);
         document.querySelectorAll('#progress [data-level]').forEach((button) =>
           button.addEventListener('click', () => setProgressLevel(button.dataset.level)),
         );
@@ -7319,6 +7392,41 @@
         </div>
       </div>
     </div>
+  <style id="streak">
+    .streakRow {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      padding: 10px 14px;
+      border-radius: var(--radius-ctl);
+      background: var(--tile);
+      margin: 10px 0 0;
+    }
+    .streakNum {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 5px;
+      color: var(--muted);
+    }
+    .streakNum b {
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+    .streakNum small {
+      font-size: 12.5px;
+      font-weight: 600;
+    }
+    .streakRow .secondary {
+      margin-inline-start: auto;
+      min-height: 44px;
+    }
+    .streakRow.is-skipped {
+      background: var(--saffron-tint);
+    }
+  </style>
   <style id="progress-levels">
     .levelSwitch {
       display: flex;
