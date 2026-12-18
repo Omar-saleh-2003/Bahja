@@ -1058,6 +1058,35 @@
           gap: 2px;
         }
       }
+      @media (max-width: 520px) {
+        /* Seven day columns at phone width were ~38px each, so the prayer, habit and
+           score values under a day ran into each other and the score was clipped.
+           The strip now scrolls with readable cells and the row labels pinned. */
+        .weekMatrix {
+          overflow-x: auto;
+          padding-bottom: 2px;
+        }
+        .weekCells {
+          grid-template-columns: repeat(7, minmax(54px, 1fr));
+          min-width: 402px;
+        }
+        .weekRowLabels {
+          position: sticky;
+          inset-inline-start: 0;
+          background: var(--card);
+          z-index: 2;
+        }
+        /* The signed-in email used to squeeze the label into a broken word; give it
+           its own line and let long addresses wrap. */
+        .settingsRow {
+          flex-wrap: wrap;
+        }
+        #accountEmail {
+          flex: 1 1 100%;
+          text-align: start;
+          overflow-wrap: anywhere;
+        }
+      }
       /* Bahja: the approved d4 tokens, with warm dark-mode surfaces. */
       :root {
         --cream: #fff6ea;
@@ -4701,6 +4730,9 @@
             return `<div class="weekCell${hasLog ? ' weekLogged' : ''}${d.date === DAY() ? ' weekToday' : ''}" aria-label="${esc(dateText(d.date))}${!hasLog ? ', ' + esc(weekText('empty')) : ', ' + esc(weekText('prayers') + ' ' + p + ', ' + weekText('habits') + ' ' + h + ', ' + weekText('score') + ' ' + sc)}"><b>${esc(day)}</b><span class="weekDayNum">${num(Number(d.date.slice(8)))}</span>${dayPrayerDots(d)}<bdi class="digits">${upcoming ? dash : p}</bdi><bdi class="digits">${h}</bdi><bdi class="digits weekScore">${sc}</bdi>${d.date === bestDate ? `<svg class="weekStar" viewBox="0 0 24 24" role="img" aria-label="${esc(weekText('bestDay'))}"><path d="M12 2.5l2.9 6.2 6.8.8-5 4.7 1.3 6.7L12 17.6 6 20.9l1.3-6.7-5-4.7 6.8-.8z" fill="#ffc258"/></svg>` : ''}</div>`;
           })
           .join('');
+        // On a phone the day strip scrolls sideways; start it where today is.
+        const strip = $('weekCells').closest('.weekMatrix');
+        if (strip && strip.scrollWidth > strip.clientWidth) strip.scrollLeft = -strip.scrollWidth;
         const habitDays = days.filter((d) => d.habitsSeen);
         const rank = relevant
           .map((h, i) => ({
