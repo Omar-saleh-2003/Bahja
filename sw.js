@@ -12,7 +12,9 @@
    - offline.html بيظهر بس لو الصفحة نفسها مش موجودة في الكاش (أول فتحة أونلاين لسه ما حصلتش).
 */
 
-const CACHE_NAME = 'akp-v2-shell-v3';
+/* Bump CACHE_NAME on every release: activation deletes every other cache, so the old
+   shell is never served again once the new worker takes over. */
+const CACHE_NAME = 'akp-v2-shell-v4';
 
 const SHELL = [
   './',
@@ -51,6 +53,11 @@ self.addEventListener('activate', (event) => {
       .keys()
       .then((keys) => Promise.all(keys.filter((key) => key !== CACHE_NAME).map((key) => caches.delete(key))))
       .then(() => self.clients.claim())
+      .then(() =>
+        self.clients.matchAll({ type: 'window' }).then((clients) =>
+          clients.forEach((client) => client.postMessage({ type: 'akp-shell-updated' }))
+        )
+      )
   );
 });
 
@@ -77,6 +84,28 @@ function cacheFirst(request, fallbackUrl) {
   });
 }
 
+/* The shell document goes to the network first, so a new release is picked up on the next
+   open instead of being served from cache until the cache happens to refresh. The cache is
+   only the fallback for an offline open. */
+function networkFirst(request, fallbackUrl) {
+  return fetch(new Request(request, { cache: 'reload' }))
+    .then((response) => {
+      if (response && (response.ok || response.type === 'opaque')) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
+      }
+      return response;
+    })
+    .catch(() =>
+      caches.match(request, { ignoreSearch: true }).then((hit) => {
+        if (hit) return hit;
+        return fallbackUrl
+          ? caches.match(fallbackUrl, { ignoreSearch: true }).then((fallback) => fallback || Response.error())
+          : Response.error();
+      })
+    );
+}
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   if (request.method !== 'GET') return;
@@ -100,8 +129,8 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
 
   /* فتح الصفحة: الهيكل من الكاش، والتحديث في الخلفية. */
-  if (request.mode === 'navigate') {
-    event.respondWith(cacheFirst(request, './offline.html'));
+  if (request.mode === 'navigate' || url.pathname.endsWith('/index.html')) {
+    event.respondWith(networkFirst(request, './offline.html'));
     return;
   }
 
