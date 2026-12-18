@@ -2207,6 +2207,16 @@
         class="settingsRow disconnected"
         style="display: none; margin: 0 0 14px"
       ></p>
+      <div
+        id="syncConflict"
+        role="alert"
+        class="settingsRow disconnected"
+        style="display: none; margin: 0 0 14px; gap: 8px; flex-wrap: wrap; align-items: center"
+      >
+        <span id="syncConflictText"></span>
+        <button type="button" class="secondary small" id="conflictKeepLocal"></button>
+        <button type="button" class="secondary small" id="conflictReload"></button>
+      </div>
 
       <section id="today" class="view active">
         <div class="todayColumns">
@@ -2780,6 +2790,14 @@
         'Local changes are on this device only. Sync downloads the Google copy and can replace them.':
           'تغييراتك موجودة على الجهاز ده بس. المزامنة بتنزل نسخة جوجل، وممكن تستبدل التغييرات دي.',
         'Continue?': 'تحب تكمّل؟',
+        'This day was changed on another device: {0}. Your edit is still here.':
+          'اليوم ده اتغيّر على جهاز تاني: {0}. تعديلك لسه موجود.',
+        'Keep my version': 'احتفظ بنسختي',
+        'Load the other version': 'هات نسخة الجهاز التاني',
+        'Your version is saved': 'نسختك اتحفظت',
+        'Loaded the version from the other device':
+          'اتحمّلت نسخة الجهاز التاني',
+        'Could not save: {0}': 'ماقدرناش نحفظ: {0}',
         'Connecting to Google...': 'بنتّصل بجوجل…',
         'Sync paused because you made changes.': 'المزامنة وقفت علشان عدّلت بيانات أثناء التحميل.',
         'Connected to Google Sheets and Drive': 'متّصل بـ جداول بيانات جوجل وجوجل درايف',
@@ -3437,6 +3455,22 @@
         const docs = stateToDocs(data);
         if (!lastSavedDocs) return writeAllDocs(docs);
         const ref = userRef();
+        // A day is one document, so two devices writing the same day would otherwise
+        // overwrite each other silently. Read the stored copy first: if it is not the copy
+        // this device last saw, the day changed elsewhere and the user decides.
+        const conflicts = new Map();
+        const knownDays = lastSavedDocs.checkins || {};
+        for (const date of Object.keys(docs.checkins || {})) {
+          if (JSON.stringify(docs.checkins[date]) === JSON.stringify(knownDays[date])) continue;
+          try {
+            const snap = await ref.collection('checkins').doc(date).get();
+            const stored = snap.exists ? snap.data() : null;
+            if (JSON.stringify(stored) !== JSON.stringify(knownDays[date] || null))
+              conflicts.set(date, stored);
+          } catch (error) {
+            // A read we cannot make is not a reason to hold the save back.
+          }
+        }
         const batch = fbDb.batch();
         let ops = 0;
         if (JSON.stringify(docs.profile) !== JSON.stringify(lastSavedDocs.profile)) {
@@ -3447,6 +3481,7 @@
           const before = lastSavedDocs[name] || {},
             after = docs[name] || {};
           Object.keys(after).forEach((id) => {
+            if (name === 'checkins' && conflicts.has(id)) return;
             if (JSON.stringify(after[id]) !== JSON.stringify(before[id])) {
               batch.set(ref.collection(name).doc(id), cleanForFirestore(after[id]));
               ops++;
@@ -3461,6 +3496,80 @@
         });
         if (ops) await batch.commit();
         lastSavedDocs = docs;
+        if (conflicts.size) {
+          conflicts.forEach((stored, date) => pendingConflicts.set(date, stored));
+          showConflictNotice();
+        }
+      }
+
+      // ---- Same-day edits from two devices ----
+      let pendingConflicts = new Map();
+      function showConflictNotice() {
+        const bar = $('syncConflict');
+        if (!bar) return;
+        const dates = [...pendingConflicts.keys()].sort();
+        $('syncConflictText').textContent =
+          t('This day was changed on another device: {0}. Your edit is still here.', isoLabel(dates[dates.length - 1])) + ' ';
+        $('conflictKeepLocal').textContent = t('Keep my version');
+        $('conflictReload').textContent = t('Load the other version');
+        bar.style.display = 'flex';
+      }
+      function hideConflictNotice() {
+        const bar = $('syncConflict');
+        if (bar) bar.style.display = 'none';
+      }
+      function clearConflicts() {
+        pendingConflicts = new Map();
+        hideConflictNotice();
+      }
+      function applyStoredCheckin(date, stored) {
+        const put = (target, value) => {
+          if (value && Object.keys(value).length) target[date] = value;
+          else delete target[date];
+        };
+        put(data.prayers, stored ? JSON.parse(JSON.stringify(stored.prayers || {})) : null);
+        put(data.tracking, stored ? JSON.parse(JSON.stringify(stored.habits || {})) : null);
+        const review = {};
+        if (stored && stored.mood) review.mood = stored.mood;
+        if (stored && stored.proud) review.proud = stored.proud;
+        put(data.reviews, review);
+        if (stored && typeof stored.weight === 'number') data.weights[date] = stored.weight;
+        else delete data.weights[date];
+        if (lastSavedDocs) {
+          const fresh = stateToDocs(data).checkins[date];
+          if (fresh) lastSavedDocs.checkins[date] = fresh;
+          else delete lastSavedDocs.checkins[date];
+        }
+      }
+      async function keepLocalVersions() {
+        if (!currentUser || !pendingConflicts.size) return clearConflicts();
+        const ref = userRef();
+        const batch = fbDb.batch();
+        const docs = stateToDocs(data);
+        [...pendingConflicts.keys()].forEach((date) => {
+          if (docs.checkins[date])
+            batch.set(ref.collection('checkins').doc(date), cleanForFirestore(docs.checkins[date]));
+          else batch.delete(ref.collection('checkins').doc(date));
+        });
+        try {
+          await batch.commit();
+          if (lastSavedDocs)
+            [...pendingConflicts.keys()].forEach((date) => {
+              if (docs.checkins[date]) lastSavedDocs.checkins[date] = docs.checkins[date];
+              else delete lastSavedDocs.checkins[date];
+            });
+          clearConflicts();
+          toast(t('Your version is saved'));
+        } catch (error) {
+          toast(t('Could not save: {0}', genericError(error)));
+        }
+      }
+      function loadOtherVersions() {
+        [...pendingConflicts.entries()].forEach(([date, stored]) => applyStoredCheckin(date, stored));
+        clearConflicts();
+        saveLocal();
+        render();
+        toast(t('Loaded the version from the other device'));
       }
 
       function setConnection(key, state, detail) {
@@ -4703,6 +4812,8 @@
           );
         $('saveProudBtn').addEventListener('click', saveProud);
         $('proudInput').addEventListener('input', () => (proudDirty = true));
+        $('conflictKeepLocal').addEventListener('click', keepLocalVersions);
+        $('conflictReload').addEventListener('click', loadOtherVersions);
         $('closeModalBtn').addEventListener('click', closeModal);
         $('modal').addEventListener('click', (event) => {
           if (event.target === $('modal')) closeModal();
@@ -4853,6 +4964,7 @@
         if (!currentUser) {
           // Drop the previous account's cached copy before the app forgets which uid it was.
           if (storageSuffix) clearDeviceCache();
+          clearConflicts();
           storageSuffix = '';
           serverConnected = false;
           data = initial();
