@@ -2618,6 +2618,13 @@
                   id="importFile"
                   accept="application/json"
               /></label>
+              <label class="secondary danger" style="cursor: pointer"
+                >Replace everything from a backup…<input
+                  class="file"
+                  type="file"
+                  id="restoreFile"
+                  accept="application/json"
+              /></label>
             </div>
             <div class="actions space-before-md">
               <button class="secondary" id="signOutBtn">Sign out</button>
@@ -3076,6 +3083,29 @@
         'Default message': 'الرسالة الافتراضية',
         'Invalid backup file.': 'ملف النسخة الاحتياطية مش صالح.',
         'Backup imported': 'النسخة الاحتياطية اتستورِدت',
+        'Nothing new in that backup': 'مفيش جديد في النسخة دي.',
+        'Replace everything from a backup…': 'استبدال كامل من نسخة احتياطية…',
+        'Replace everything from a backup': 'استبدال كامل من نسخة احتياطية',
+        'This deletes {0} documents from your account and writes {1}.':
+          'ده هيمسح {0} مستند من حسابك ويكتب {1}.',
+        'Newest day on your account: {0}. Newest day in the file: {1}.':
+          'أحدث يوم في حسابك: {0}. وأحدث يوم في الملف: {1}.',
+        '{0} documents on your account are newer than this file.':
+          'فيه {0} مستند في حسابك أحدث من الملف ده.',
+        Continue: 'كمّل',
+        Cancel: 'إلغاء',
+        Back: 'ارجع',
+        'Delete and replace': 'امسح واستبدل',
+        'Everything in your account will be replaced by the file. This cannot be undone.':
+          'كل اللي في حسابك هيتستبدل بالملف. مفيش رجوع بعد كده.',
+        'I understand the file is older than my data.': 'فاهم إن الملف أقدم من بياناتي.',
+        'A full restore needs a connection. Connect and try again.':
+          'الاستبدال الكامل محتاج اتصال. اتصل وجرّب تاني.',
+        'Reading the account…': 'بنقرا حسابك…',
+        'Could not read the account. Nothing was changed.': 'مقدرناش نقرا حسابك. مفيش حاجة اتغيّرت.',
+        'Restored: {0} deleted, {1} written.': 'الاسترجاع خلص: اتمسح {0} واتكتب {1}.',
+        'Imported {0} habits, {1} days, {2} entries. Kept {3} records that were already here.':
+          'اتضاف {0} عادة و{1} يوم و{2} يومية، واتحفظ {3} سجل كان موجود أصلًا.',
         'Import failed: {0}': 'ماقدرناش نستورد النسخة: {0}',
         'Settings saved': 'الإعدادات اتحفظت',
         'Sign in to your tracker': 'ادخل على متابعك',
@@ -3108,6 +3138,8 @@
         'Could not save on this device or your account.': 'مقدرناش نحفظ على الجهاز ولا في حسابك.',
         'Not connected. Tracker changes are saved on this device.':
           'مش متصل. التغييرات محفوظة على الجهاز.',
+        'Saved on this device. Waiting for the network.':
+          'محفوظ على الجهاز. مستني الشبكة.',
         'Could not load your data: {0}': 'مقدرناش نحمّل بياناتك: {0}',
         'Welcome! How do you want to start?': 'أهلًا بيك! تحب تبدأ إزاي؟',
         'That email address does not look complete.': 'الإيميل ده ناقص، راجعه تاني.',
@@ -3414,6 +3446,7 @@
       let recordedBlob = null;
       let serverConnected = false;
       let saveTimer = null;
+      let syncRetryTimer = null;
       // The proud note is typed free-form, so a re-render must not overwrite what the user has
       // typed but not saved yet.
       let proudDirty = false;
@@ -3442,9 +3475,15 @@
             ...defaults.settings,
             ...(s.settings || {}),
             language: chosenLang || (s.settings?.language === 'en' ? 'en' : 'ar'),
+            // A v1 profile stored the choice in prayerMethod (the field the rules accept), so a
+            // migrated account must read it there or it silently returns to the five prayers.
             prayerMode: ['five', 'day', 'none'].includes(s.settings?.prayerMode)
               ? s.settings.prayerMode
-              : defaults.settings.prayerMode,
+              : s.settings?.prayerMethod === 'day'
+                ? 'day'
+                : s.settings?.prayerMethod === 'none'
+                  ? 'none'
+                  : defaults.settings.prayerMode,
           },
         };
       }
@@ -3718,6 +3757,8 @@
             name: legacy.settings?.name || legacy.displayName || '',
             timezone: legacy.settings?.timezone || legacy.timezone,
             prayerMethod: legacy.settings?.prayerMethod || legacy.prayerMethod,
+            // The v1 document kept these at the top level, not under settings.
+            theme: legacy.settings?.theme || legacy.theme,
             tone: legacy.settings?.tone || legacy.tone,
           },
         });
@@ -3769,11 +3810,17 @@
         return JSON.stringify(canon(a ?? null)) === JSON.stringify(canon(b ?? null));
       }
       // Write only the documents that changed since the last save.
-      async function saveStateDiff() {
-        if (!currentUser) return;
+      async function saveStateDiff(options = {}) {
+        // A full restore is the one path allowed to overwrite what is on the server without
+        // asking per document: the user has already seen the numbers and confirmed twice.
+        const force = options.force === true;
+        if (!currentUser) return Promise.resolve();
         const docs = stateToDocs(data);
         if (!lastSavedDocs) return writeAllDocs(docs);
         const ref = userRef();
+        // Offline, the stored copy cannot be read at all, and a failed read is not a conflict:
+        // the write below is queued by the SDK and sent when the connection returns.
+        const canReadServer = typeof navigator === 'undefined' || navigator.onLine !== false;
         // Every collection keeps one document per record, so two devices writing the same
         // record would overwrite each other silently. Read the stored copy of every document
         // that changed here: if it is not the copy this device last saw, it changed elsewhere
@@ -3789,10 +3836,11 @@
           ]);
           ids.forEach((id) => tracked.push({ name, id }));
         });
-        for (const { name, id } of tracked) {
+        for (const { name, id } of force ? [] : tracked) {
           const after = docOf(docs, name, id);
           const known = docOf(lastSavedDocs, name, id);
           if (JSON.stringify(after) === JSON.stringify(known)) continue;
+          if (!canReadServer) break;
           try {
             // Read the server copy, not this browser's cached one, or a stale cache would
             // look like the stored version and the newer edits would be lost on reload.
@@ -3801,10 +3849,10 @@
             const stored = snap.exists ? snap.data() : null;
             if (!sameDoc(stored, known)) conflicts.set(name + '/' + id, stored);
           } catch (error) {
-            // The stored copy could not be read, so we cannot tell whether it changed. Hold
-            // the write instead of overwriting a copy that may be newer: the user can retry,
-            // or choose their own version, but nothing is lost by guessing.
-            conflicts.set(name + '/' + id, undefined);
+            // A copy we could not read because the network is down is not a conflict: the
+            // write is queued and sent later. Only a copy we could not read for another
+            // reason (a rule, a permission) is held back for the user to decide.
+            if (!isOfflineError(error)) conflicts.set(name + '/' + id, undefined);
           }
         }
         const batch = fbDb.batch();
@@ -3834,13 +3882,21 @@
             }
           });
         });
-        if (ops) await batch.commit();
+        // The baseline moves now, not when the server answers: from this moment the write is
+        // in the SDK's queue, so the next edit must diff against it instead of resending
+        // everything. A rejected commit puts the baseline back so the next attempt retries.
+        const previousBaseline = lastSavedDocs;
         lastSavedDocs = docs;
         if (conflicts.size) {
           conflicts.forEach((stored, key) => pendingConflicts.set(key, stored));
           saveConflicts();
           showConflictNotice();
         }
+        if (!ops) return Promise.resolve();
+        return batch.commit().catch((error) => {
+          lastSavedDocs = previousBaseline;
+          throw error;
+        });
       }
 
       // ---- The same record edited on two devices ----
@@ -3976,15 +4032,28 @@
           if (after) batch.set(ref.collection(name).doc(id), cleanForFirestore(after));
           else batch.delete(ref.collection(name).doc(id));
         });
-        try {
-          await batch.commit();
-          lastSavedDocs = stateToDocs(data);
-          clearConflicts();
-          setConnection('All changes saved to your account', 'connected');
-          toast(t('Your version is saved'));
-        } catch (error) {
-          toast(t('Could not save: {0}', genericError(error)));
-        }
+        // Issuing the write is what matters: the SDK queues it when there is no connection, so
+        // keeping your version has to work offline too. Only the acknowledgement decides what
+        // the status says.
+        const commit = batch.commit();
+        lastSavedDocs = stateToDocs(data);
+        clearConflicts();
+        const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+        setConnection(
+          offlineNow ? 'Saved on this device. Waiting for the network.' : 'Saving changes...',
+          offlineNow ? 'disconnected' : 'syncing',
+        );
+        toast(t('Your version is saved'));
+        commit
+          .then(() => setConnection('All changes saved to your account', 'connected'))
+          .catch((error) => {
+            if (isOfflineError(error)) {
+              setConnection('Saved on this device. Waiting for the network.', 'disconnected');
+              scheduleSaveRetry();
+              return;
+            }
+            toast(t('Could not save: {0}', genericError(error)));
+          });
       }
       async function loadOtherVersions() {
         const keys = [...pendingConflicts.keys()];
@@ -4033,16 +4102,69 @@
                 : 'Not connected. Tracker changes are saved on this device.',
           );
       }
+      // ---- What the SDK still has to send ----
+      // Firestore keeps its own persistent write queue (enablePersistence). This app only
+      // tracks whether something is still waiting, so the status bar never claims the server
+      // holds data it has not received yet.
+      const isOfflineError = (error) => {
+        const code = String((error && error.code) || '');
+        return (
+          code.includes('unavailable') ||
+          code.includes('deadline-exceeded') ||
+          (typeof navigator !== 'undefined' && navigator.onLine === false)
+        );
+      };
+      function flushPendingWrites(timeoutMs = 0) {
+        if (!currentUser || !fbDb || typeof fbDb.waitForPendingWrites !== 'function')
+          return Promise.resolve();
+        const flush = fbDb.waitForPendingWrites();
+        if (!timeoutMs) return flush;
+        // The SDK holds this promise until the queue reaches the server, which never happens
+        // offline. A sync button has to answer, so it waits a bounded time and then says so.
+        return Promise.race([
+          flush,
+          new Promise((resolve, reject) =>
+            setTimeout(() => {
+              const error = new Error('still waiting for the network');
+              error.code = 'unavailable';
+              reject(error);
+            }, timeoutMs),
+          ),
+        ]);
+      }
+      function scheduleSaveRetry() {
+        clearTimeout(syncRetryTimer);
+        syncRetryTimer = setTimeout(() => {
+          if (currentUser && localPending) persist();
+        }, 5000);
+      }
       async function syncFromServer(silent = false) {
         if (!currentUser) {
           setConnection('Sign in to sync your data.', 'disconnected');
           return false;
         }
+        // Push before pulling. Sync must never be the step that throws away work this device
+        // has not sent yet, so the queue goes first and the download runs only once it is empty.
         if (localPending) {
-          const message =
-            'Local changes are on this device only. Sync downloads your account copy and can replace them.';
-          if (silent || !confirm(t(message) + ' ' + t('Continue?'))) {
-            setConnection(message, 'disconnected');
+          if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+            setConnection('Saved on this device. Waiting for the network.', 'disconnected');
+            if (!silent) toast(t('No internet connection.'));
+            return false;
+          }
+          setConnection('Saving changes...', 'syncing');
+          try {
+            await flushPendingWrites(6000);
+            clearLocalChanges(localRevision);
+          } catch (error) {
+            setConnection(
+              isOfflineError(error)
+                ? 'Saved on this device. Waiting for the network.'
+                : 'Saved on this device; sync failed: {0}',
+              'disconnected',
+              error,
+            );
+            scheduleSaveRetry();
+            if (!silent) toast(t('Sync failed: {0}', genericError(error)));
             return false;
           }
         }
@@ -4057,6 +4179,14 @@
           if (loaded.fresh) {
             setConnection('No data yet', 'connected');
             showStartGate();
+            return false;
+          }
+          if (localPending) {
+            // Edits landed while the copy was downloading: they are the newer truth on this
+            // device, and the queue will carry them up.
+            serverConnected = true;
+            render();
+            setConnection('Saved on this device. Waiting for the network.', 'disconnected');
             return false;
           }
           data = loaded.state;
@@ -4080,39 +4210,56 @@
         saveLocal();
         render();
         clearTimeout(saveTimer);
-        saveTimer = setTimeout(async () => {
-          if (!serverConnected) {
-            setConnection(
-              localStorageFailed
-                ? 'Could not save on this device.'
-                : 'Saved on this device only. Sync downloads your account copy.',
-              'disconnected',
-            );
-            return;
-          }
+        saveTimer = setTimeout(() => {
+          if (!currentUser) return;
           const revision = localRevision;
+          // Offline the SDK holds the write until the connection returns, so say that instead
+          // of claiming the change is on its way.
+          const offlineNow = typeof navigator !== 'undefined' && navigator.onLine === false;
+          setConnection(
+            offlineNow ? 'Saved on this device. Waiting for the network.' : 'Saving changes...',
+            offlineNow ? 'disconnected' : 'syncing',
+          );
+          let commit;
           try {
-            setConnection('Saving changes...', 'syncing');
-            await saveStateDiff();
-            clearLocalChanges(revision);
-            // A held-back document is not saved, so the status must not claim that it is.
-            if (pendingConflicts.size) setConnection('Waiting for your choice', 'disconnected');
-            else setConnection('All changes saved to your account', 'connected');
+            commit = saveStateDiff();
           } catch (error) {
-            serverConnected = false;
-            setConnection(
-              localStorageFailed
-                ? 'Could not save on this device or your account.'
-                : 'Saved on this device; sync failed: {0}',
-              'disconnected',
-              error,
-            );
-            toast(
-              localStorageFailed
-                ? 'Could not save changes.'
-                : 'Saved on this device, but sync failed.',
-            );
+            commit = Promise.reject(error);
           }
+          commit
+            .then(() => {
+              clearLocalChanges(revision);
+              // A held-back document is not saved, so the status must not claim that it is.
+              if (pendingConflicts.size) setConnection('Waiting for your choice', 'disconnected');
+              else setConnection('All changes saved to your account', 'connected');
+            })
+            .catch((error) => {
+              if (isOfflineError(error)) {
+                // The SDK keeps the write in its own queue and sends it when the connection
+                // returns, so nothing is lost and nothing claims to be saved.
+                setConnection(
+                  localStorageFailed
+                    ? 'Could not save on this device.'
+                    : 'Saved on this device. Waiting for the network.',
+                  'disconnected',
+                );
+                scheduleSaveRetry();
+                return;
+              }
+              serverConnected = false;
+              setConnection(
+                localStorageFailed
+                  ? 'Could not save on this device or your account.'
+                  : 'Saved on this device; sync failed: {0}',
+                'disconnected',
+                error,
+              );
+              toast(
+                localStorageFailed
+                  ? 'Could not save changes.'
+                  : 'Saved on this device, but sync failed.',
+              );
+            });
         }, 250);
       }
 
@@ -5431,6 +5578,73 @@
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 500);
       }
+      // A backup is a file from somewhere else: it can be older than this account, and it can
+      // be incomplete. Importing therefore fills gaps only. It never deletes a record the
+      // account has and the file lacks, and it never replaces a record that already exists
+      // here, so an old file can add history but cannot take any away.
+      function mergeBackup(current, incoming) {
+        const counts = { habits: 0, goals: 0, days: 0, entries: 0, skipped: 0 };
+        const next = mergeData(current);
+        const habitIds = new Set(next.habits.map((h) => String(h.id)));
+        (incoming.habits || []).forEach((h) => {
+          if (habitIds.has(String(h.id))) {
+            counts.skipped++;
+            return;
+          }
+          next.habits.push(h);
+          habitIds.add(String(h.id));
+          counts.habits++;
+        });
+        const goalIds = new Set(next.goals.map((g) => String(g.id)));
+        (incoming.goals || []).forEach((g) => {
+          if (goalIds.has(String(g.id))) {
+            counts.skipped++;
+            return;
+          }
+          next.goals.push(g);
+          goalIds.add(String(g.id));
+          counts.goals++;
+        });
+        const entryIds = new Set(next.journal.map((e) => String(e.id)));
+        (incoming.journal || []).forEach((e) => {
+          if (!e || entryIds.has(String(e.id))) {
+            counts.skipped++;
+            return;
+          }
+          next.journal.push(e);
+          entryIds.add(String(e.id));
+          counts.entries++;
+        });
+        // A day is one record: prayers, habits, mood and weight travel together. If the account
+        // already holds anything for that date, the account's copy wins.
+        const haveDay = new Set([
+          ...Object.keys(next.tracking),
+          ...Object.keys(next.prayers),
+          ...Object.keys(next.prayerMarks),
+          ...Object.keys(next.reviews),
+          ...Object.keys(next.weights),
+        ]);
+        const fileDays = new Set([
+          ...Object.keys(incoming.tracking || {}),
+          ...Object.keys(incoming.prayers || {}),
+          ...Object.keys(incoming.prayerMarks || {}),
+          ...Object.keys(incoming.reviews || {}),
+          ...Object.keys(incoming.weights || {}),
+        ]);
+        fileDays.forEach((date) => {
+          if (!isoDatePattern.test(date)) return;
+          if (haveDay.has(date)) {
+            counts.skipped++;
+            return;
+          }
+          ['tracking', 'prayers', 'prayerMarks', 'reviews', 'weights'].forEach((name) => {
+            const value = (incoming[name] || {})[date];
+            if (value !== undefined) next[name][date] = value;
+          });
+          counts.days++;
+        });
+        return { state: next, counts };
+      }
       function importBackup(event) {
         const file = event.target.files?.[0];
         if (!file) return;
@@ -5439,10 +5653,25 @@
           try {
             const parsed = JSON.parse(reader.result);
             if (!parsed.habits || !parsed.tracking) throw localizedError('Invalid backup file.');
-            data = mergeData(parsed);
+            const { state: merged, counts } = mergeBackup(data, mergeData(parsed));
+            const added = counts.habits + counts.goals + counts.days + counts.entries;
+            if (!added) {
+              toast(t('Nothing new in that backup'));
+              return;
+            }
+            data = merged;
             proudDirty = false;
             await persist();
-            toast(t('Backup imported'));
+            render();
+            toast(
+              t(
+                'Imported {0} habits, {1} days, {2} entries. Kept {3} records that were already here.',
+                num(counts.habits),
+                num(counts.days),
+                num(counts.entries),
+                num(counts.skipped),
+              ),
+            );
           } catch (error) {
             toast(t('Import failed: {0}', genericError(error)));
           } finally {
@@ -5450,6 +5679,118 @@
           }
         };
         reader.readAsText(file);
+      }
+
+      // ---- Full restore: the only action that removes documents from the account ----
+      // Importing fills gaps. This replaces the account, so it shows what it will do in numbers
+      // first, asks twice, and refuses to run offline where nothing can be verified.
+      function docDates(docs) {
+        const dates = [];
+        Object.values(docs.checkins || {}).forEach((day) => {
+          if (day && isoDatePattern.test(day.date || '')) dates.push(day.date);
+        });
+        Object.values(docs.journals || {}).forEach((entry) => {
+          const date = String((entry && entry.date) || '').slice(0, 10);
+          if (isoDatePattern.test(date)) dates.push(date);
+        });
+        return dates.sort();
+      }
+      function restorePlan(incomingDocs, serverDocs) {
+        const keys = (docs) => {
+          const out = new Set();
+          SUBCOLLECTIONS.forEach((name) =>
+            Object.keys(docs[name] || {}).forEach((id) => out.add(name + '/' + id)),
+          );
+          return out;
+        };
+        const have = keys(serverDocs);
+        const next = keys(incomingDocs);
+        let deleted = 0;
+        have.forEach((key) => {
+          if (!next.has(key)) deleted++;
+        });
+        const accountDates = docDates(serverDocs);
+        const fileDates = docDates(incomingDocs);
+        const fileNewest = fileDates.length ? fileDates[fileDates.length - 1] : '';
+        return {
+          deleted,
+          written: next.size + 1,
+          newer: fileNewest ? accountDates.filter((date) => date > fileNewest).length : 0,
+          fileNewest,
+          accountNewest: accountDates.length ? accountDates[accountDates.length - 1] : '',
+        };
+      }
+      async function startRestore(event) {
+        const file = event.target.files && event.target.files[0];
+        if (!file) return;
+        event.target.value = '';
+        if (typeof navigator !== 'undefined' && navigator.onLine === false)
+          return toast(t('A full restore needs a connection. Connect and try again.'));
+        let incoming;
+        try {
+          const parsed = JSON.parse(await file.text());
+          if (!parsed.habits || !parsed.tracking) throw localizedError('Invalid backup file.');
+          incoming = mergeData(parsed);
+        } catch (error) {
+          return toast(t('Import failed: {0}', genericError(error)));
+        }
+        toast(t('Reading the account…'));
+        let serverState;
+        try {
+          const loaded = await loadUserState();
+          serverState = loaded.fresh ? initial() : loaded.state;
+        } catch (error) {
+          return toast(t('Could not read the account. Nothing was changed.'));
+        }
+        showRestoreStep1(incoming, serverState, restorePlan(stateToDocs(incoming), stateToDocs(serverState)));
+      }
+      function showRestoreStep1(incoming, serverState, plan) {
+        $('modalTitle').textContent = t('Replace everything from a backup');
+        $('modalBody').innerHTML =
+          `<p class="danger">${esc(t('This deletes {0} documents from your account and writes {1}.', num(plan.deleted), num(plan.written)))}</p>` +
+          `<p class="muted">${esc(t('Newest day on your account: {0}. Newest day in the file: {1}.', plan.accountNewest ? isoLabel(plan.accountNewest) : '—', plan.fileNewest ? isoLabel(plan.fileNewest) : '—'))}</p>` +
+          (plan.newer
+            ? `<p class="danger">${esc(t('{0} documents on your account are newer than this file.', num(plan.newer)))}</p>`
+            : '') +
+          `<div class="actions"><button type="button" class="secondary" id="restoreCancel">${esc(t('Cancel'))}</button><button type="button" class="danger" id="restoreContinue">${esc(t('Continue'))}</button></div>`;
+        $('modal').classList.add('open');
+        $('restoreCancel').addEventListener('click', closeModal);
+        $('restoreContinue').addEventListener('click', () => showRestoreStep2(incoming, serverState, plan));
+      }
+      function showRestoreStep2(incoming, serverState, plan) {
+        $('modalTitle').textContent = t('Delete and replace');
+        $('modalBody').innerHTML =
+          `<p class="danger">${esc(t('Everything in your account will be replaced by the file. This cannot be undone.'))}</p>` +
+          (plan.newer
+            ? `<label class="muted small"><input type="checkbox" id="restoreOlder" /> ${esc(t('I understand the file is older than my data.'))}</label>`
+            : '') +
+          `<div class="actions"><button type="button" class="secondary" id="restoreBack">${esc(t('Back'))}</button><button type="button" class="danger" id="restoreConfirm"${plan.newer ? ' disabled' : ''}>${esc(t('Delete and replace'))}</button></div>`;
+        $('restoreBack').addEventListener('click', () => showRestoreStep1(incoming, serverState, plan));
+        if (plan.newer)
+          $('restoreOlder').addEventListener('change', (event) => {
+            $('restoreConfirm').disabled = !event.target.checked;
+          });
+        $('restoreConfirm').addEventListener('click', () => runRestore(incoming, serverState, plan));
+      }
+      async function runRestore(incoming, serverState, plan) {
+        closeModal();
+        data = mergeData(incoming);
+        proudDirty = false;
+        // The baseline is what the account holds right now, so the save below deletes exactly
+        // the documents the file does not have and writes everything it does.
+        lastSavedDocs = stateToDocs(serverState);
+        clearConflicts();
+        saveLocal();
+        render();
+        setConnection('Saving changes...', 'syncing');
+        try {
+          await saveStateDiff({ force: true });
+          setConnection('All changes saved to your account', 'connected');
+          toast(t('Restored: {0} deleted, {1} written.', num(plan.deleted), num(plan.written)));
+        } catch (error) {
+          setConnection('Saved on this device; sync failed: {0}', 'disconnected', error);
+          toast(t('Could not save: {0}', genericError(error)));
+        }
       }
 
       // Navigation, controls, and first launch.
@@ -5532,10 +5873,31 @@
           persist();
           toast(t('Settings saved'));
         });
+        window.addEventListener('online', () => {
+          if (!currentUser) return;
+          setConnection('Saving changes...', 'syncing');
+          flushPendingWrites()
+            .then(() => {
+              clearLocalChanges(localRevision);
+              if (pendingConflicts.size) setConnection('Waiting for your choice', 'disconnected');
+              else setConnection('All changes saved to your account', 'connected');
+            })
+            .catch(() => scheduleSaveRetry());
+        });
+        window.addEventListener('offline', () => {
+          if (!currentUser) return;
+          setConnection(
+            localPending
+              ? 'Saved on this device. Waiting for the network.'
+              : 'Not connected. Tracker changes are saved on this device.',
+            'disconnected',
+          );
+        });
         $('syncBtn').addEventListener('click', () => syncFromServer(false));
         $('syncBtn2').addEventListener('click', () => syncFromServer(false));
         $('exportBtn').addEventListener('click', exportBackup);
         $('importFile').addEventListener('change', importBackup);
+        $('restoreFile').addEventListener('change', startRestore);
       }
       // ---- Accounts (Firebase Authentication) ----
       let authMode = 'signin';
@@ -5682,6 +6044,21 @@
         setConnection('Loading your data...', 'syncing');
         try {
           const loaded = await loadUserState();
+          if (localPending) {
+            // This device still holds edits the server has not seen. The SDK keeps them in its
+            // own queue, so show them and let it send them. Replacing the state here is what
+            // used to throw a whole offline session away.
+            serverConnected = true;
+            render();
+            setConnection('Saved on this device. Waiting for the network.', 'disconnected');
+            flushPendingWrites()
+              .then(() => {
+                clearLocalChanges(localRevision);
+                setConnection('All changes saved to your account', 'connected');
+              })
+              .catch(() => scheduleSaveRetry());
+            return;
+          }
           if (loaded.fresh) {
             serverConnected = true;
             render();
