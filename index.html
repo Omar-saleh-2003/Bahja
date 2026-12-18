@@ -2383,18 +2383,58 @@
     </div>
 
     <div class="authGate" id="startGate" hidden>
-      <div class="authCard">
-        <h1>Welcome! How do you want to start?</h1>
-        <p class="sub">You can change or remove any habit later from Settings.</p>
-        <label class="startField">Your name<input id="startNameInput" maxlength="120" placeholder="Your name" autocomplete="given-name" /></label>
-        <label class="startField">Prayer tracking<select id="startPrayerMode">
-            <option value="five">The five prayers</option>
-            <option value="day">My day's prayers</option>
-            <option value="none">No prayer tracking</option>
-          </select></label>
-        <div class="actions" style="flex-direction: column; gap: 10px">
-          <button type="button" class="primary" id="startTemplate">Start with the starter habits</button>
-          <button type="button" class="secondary" id="startEmpty">Start empty</button>
+      <div class="authCard obCard">
+        <div class="obHead">
+          <span class="obCount" id="obCount">Step 1 of 6</span>
+          <button type="button" class="obSkip" id="obSkip">Skip</button>
+        </div>
+        <section class="obStep" data-ob="1">
+          <h1>What should I call you?</h1>
+          <p class="sub">Only used in the greeting. You can leave it empty.</p>
+          <input id="obName" maxlength="60" placeholder="Your name" autocomplete="given-name" />
+        </section>
+        <section class="obStep" data-ob="2" hidden>
+          <h1>Do you track your prayers?</h1>
+          <p class="sub">This decides what the top of the day shows.</p>
+          <div class="obChoices" id="obPrayer" role="radiogroup" aria-label="Prayer tracking">
+            <button type="button" data-prayer="five" aria-pressed="true">The five prayers</button>
+            <button type="button" data-prayer="day" aria-pressed="false">My day's prayers</button>
+            <button type="button" data-prayer="none" aria-pressed="false">No prayer tracking</button>
+          </div>
+        </section>
+        <section class="obStep" data-ob="3" hidden>
+          <h1>What matters most right now?</h1>
+          <p class="sub">Pick up to two. The next screen suggests habits from them.</p>
+          <div class="obChoices" id="obAreas">
+            <button type="button" data-area="Deen" aria-pressed="false">Deen</button>
+            <button type="button" data-area="Work" aria-pressed="false">Work</button>
+            <button type="button" data-area="Study &amp; Career" aria-pressed="false">Study</button>
+            <button type="button" data-area="Health" aria-pressed="false">Health</button>
+            <button type="button" data-area="Relationships" aria-pressed="false">People</button>
+          </div>
+        </section>
+        <section class="obStep" data-ob="4" hidden>
+          <h1>Choose three habits</h1>
+          <p class="sub" id="obHabitHint">Three is enough to start. You can add more later.</p>
+          <div class="obHabits" id="obHabits"></div>
+        </section>
+        <section class="obStep" data-ob="5" hidden>
+          <h1>When will you do them?</h1>
+          <p class="sub">The day is split by your prayers, so this is when the list will show them.</p>
+          <div class="obChoices" id="obWindow" role="radiogroup" aria-label="When">
+            <button type="button" data-window="fajr" aria-pressed="true">After Fajr</button>
+            <button type="button" data-window="dhuhr" aria-pressed="false">After Dhuhr</button>
+            <button type="button" data-window="maghrib" aria-pressed="false">After Maghrib</button>
+          </div>
+        </section>
+        <section class="obStep" data-ob="6" hidden>
+          <h1>One of them, right now</h1>
+          <p class="sub" id="obFirstNote">The first tick is the hard one. Tap one habit you can do today.</p>
+          <div class="obHabits" id="obFirst"></div>
+        </section>
+        <div class="obActions">
+          <button type="button" class="secondary" id="obBack" hidden>Back</button>
+          <button type="button" class="primary" id="obNext">Next</button>
         </div>
       </div>
     </div>
@@ -3227,6 +3267,34 @@
         'After Fajr': 'بعد الفجر',
         'Any time': 'أي وقت',
         'No cue': 'من غير إشارة',
+        Skip: 'تخطّي',
+        'Step {0} of {1}': 'خطوة {0} من {1}',
+        Back: 'رجوع',
+        Next: 'التالي',
+        Start: 'يلا نبدأ',
+        'What should I call you?': 'أنادي عليك إيه؟',
+        'Only used in the greeting. You can leave it empty.': 'بيتستخدم في التحية بس. تقدر تسيبه فاضي.',
+        'Do you track your prayers?': 'بتتابع صلواتك؟',
+        'This decides what the top of the day shows.': 'ده اللي بيحدد اللي يظهر في أول النهارده.',
+        "My day's prayers": 'صلوات يومي',
+        'No prayer tracking': 'من غير متابعة صلاة',
+        'What matters most right now?': 'إيه أهم حاجة دلوقتي؟',
+        'Pick up to two. The next screen suggests habits from them.':
+          'اختار حاجتين بالكتير. الشاشة الجاية هتقترح عادات منهم.',
+        'Choose three habits': 'اختار تلات عادات',
+        'Three is enough to start. You can add more later.':
+          'تلاتة كفاية للبداية. تقدر تزود بعدين.',
+        '{0} of 3 chosen': 'اختارت {0} من ٣',
+        'Three is enough for the first day.': 'تلاتة كفاية لأول يوم.',
+        'Pick at least one habit, or skip the setup.': 'اختار عادة واحدة على الأقل، أو تخطّى الإعداد.',
+        'When will you do them?': 'هتعملهم إمتى؟',
+        'The day is split by your prayers, so this is when the list will show them.':
+          'اليوم متقسم على صلواتك، فده الوقت اللي هيظهر فيه في القائمة.',
+        'One of them, right now': 'واحدة منهم، دلوقتي',
+        'The first tick is the hard one. Tap one habit you can do today.':
+          'أول علامة هي الصعبة. دوس على عادة واحدة تقدر تعملها النهارده.',
+        '{0} of {1} done. That is the start.': '{0} من {1} خلصوا. دي البداية.',
+        'Tick one habit, or skip the setup.': 'علّم عادة واحدة، أو تخطّى الإعداد.',
         now: 'دلوقتي',
         When: 'الوقت',
         Cue: 'الإشارة',
@@ -6169,8 +6237,36 @@
         $('authTabSignup').addEventListener('click', () => setAuthMode('signup'));
         $('googleBtn').addEventListener('click', googleSignIn);
         $('signOutBtn').addEventListener('click', signOutNow);
-        $('startTemplate').addEventListener('click', () => chooseStart(true));
-        $('startEmpty').addEventListener('click', () => chooseStart(false));
+        $('obNext').addEventListener('click', obNextStep);
+        $('obBack').addEventListener('click', obBackStep);
+        $('obSkip').addEventListener('click', () => obFinish(true));
+        document.querySelectorAll('#obPrayer [data-prayer]').forEach((button) =>
+          button.addEventListener('click', () => {
+            ob.prayer = button.dataset.prayer;
+            document
+              .querySelectorAll('#obPrayer [data-prayer]')
+              .forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+          }),
+        );
+        document.querySelectorAll('#obWindow [data-window]').forEach((button) =>
+          button.addEventListener('click', () => {
+            ob.window = button.dataset.window;
+            document
+              .querySelectorAll('#obWindow [data-window]')
+              .forEach((b) => b.setAttribute('aria-pressed', String(b === button)));
+          }),
+        );
+        document.querySelectorAll('#obAreas [data-area]').forEach((button) =>
+          button.addEventListener('click', () => {
+            const area = button.dataset.area;
+            if (ob.areas.includes(area)) ob.areas = ob.areas.filter((x) => x !== area);
+            else if (ob.areas.length < 2) ob.areas = [...ob.areas, area];
+            else toast(t('Two is enough to focus on.'));
+            document
+              .querySelectorAll('#obAreas [data-area]')
+              .forEach((b) => b.setAttribute('aria-pressed', String(ob.areas.includes(b.dataset.area))));
+          }),
+        );
         $('refreshJournalBtn').addEventListener('click', () => loadJournal(false).catch(() => {}));
         $('journalForm').addEventListener('submit', saveJournalEntry);
         $('recordBtn').addEventListener('click', startRecording);
@@ -6358,34 +6454,169 @@
         $('appSidebar').inert = locked;
         $('appMain').inert = locked;
       }
-      function showStartGate() {
-        logEvent('onboarding_step', { step: 0 });
-        $('startGate').hidden = false;
-        $('appSidebar').inert = true;
-        $('appMain').inert = true;
+      // ---- First run: six screens, one question each ----
+      // The counter starts at zero. A head start the person did not earn reads as fake the moment
+      // they notice it, and the evidence for starting at one came from loyalty cards, not habits.
+      const ONBOARD_STEPS = 6;
+      const ONBOARD_START_AT = 0;
+      const ob = {
+        step: 1,
+        name: '',
+        prayer: 'five',
+        areas: [],
+        habits: [],
+        window: 'fajr',
+        logged: [],
+      };
+      const OB_CANDIDATES = [
+        ['quran', 'Quran', 'Deen'],
+        ['dhikr', 'Dhikr', 'Deen'],
+        ['qiyam', 'Qiyam Al-Layl', 'Deen'],
+        ['plan', 'Plan My Day', 'Organization'],
+        ['work', 'Work', 'Work'],
+        ['study', 'Study', 'Study & Career'],
+        ['software', 'Software Skills', 'Study & Career'],
+        ['jobs', 'Job Search', 'Study & Career'],
+        ['reading', 'Reading', 'Study & Career'],
+        ['exercise', 'Exercise', 'Health'],
+        ['walking', 'Walking', 'Health'],
+        ['water', 'Water', 'Health'],
+        ['sleep', 'Sleep', 'Health'],
+        ['phone', 'Phone Control', 'Digital Discipline'],
+        ['friend', 'Call an Old Friend', 'Relationships'],
+        ['relative', 'Call a Relative', 'Relationships'],
+      ];
+      function obPaint() {
+        document.querySelectorAll('#startGate .obStep').forEach((section) => {
+          section.hidden = Number(section.dataset.ob) !== ob.step;
+        });
+        // A bare "4 / 6" reverses to "6 / 4" in a right-to-left line, so the count is a sentence.
+        $('obCount').textContent = t('Step {0} of {1}', num(ob.step), num(ONBOARD_STEPS));
+        $('obBack').hidden = ob.step === 1;
+        $('obNext').textContent = t(ob.step === ONBOARD_STEPS ? 'Start' : 'Next');
+        if (ob.step === 4) obPaintHabits();
+        if (ob.step === 6) obPaintFirst();
+        const focusTarget = document.querySelector('#startGate .obStep:not([hidden]) input, #startGate .obStep:not([hidden]) button');
+        if (focusTarget) focusTarget.focus({ preventScroll: true });
       }
-      function chooseStart(useTemplate) {
-        // Read the setup answers before the state is replaced below.
-        const startName = ($('startNameInput')?.value || '').trim();
-        const startMode = $('startPrayerMode')?.value || 'five';
-        data = mergeData({ ...initial(), habits: useTemplate ? templateHabits() : [] });
-        // The starter habits arrive with the window they belong to, the same as loading the
-        // template later does. Without this the whole first day sits under "Any time".
-        if (useTemplate)
-          templateHabits().forEach((habit) =>
-            setCue(habit.id, { window: TEMPLATE_WINDOWS[habit.id] || 'any' }),
-          );
-        data.settings.name = startName;
-        data.settings.prayerMode = ['five', 'day', 'none'].includes(startMode) ? startMode : 'five';
+      function obSuggestions() {
+        const wanted = ob.areas.length ? ob.areas : ['Deen', 'Health'];
+        const inAreas = OB_CANDIDATES.filter((row) => wanted.includes(row[2]));
+        const rest = OB_CANDIDATES.filter((row) => !wanted.includes(row[2]));
+        return [...inAreas, ...rest].slice(0, 10);
+      }
+      function obPaintHabits() {
+        const box = $('obHabits');
+        const rows = obSuggestions();
+        box.innerHTML = rows
+          .map(
+            ([id, name]) =>
+              `<button type="button" class="obHabit" data-ob-habit="${esc(id)}" aria-pressed="${ob.habits.includes(id)}"><span class="obTick" aria-hidden="true">✓</span><span>${esc(t(name))}</span></button>`,
+          )
+          .join('');
+        box.querySelectorAll('[data-ob-habit]').forEach((el) =>
+          el.addEventListener('click', () => {
+            const id = el.dataset.obHabit;
+            if (ob.habits.includes(id)) ob.habits = ob.habits.filter((x) => x !== id);
+            else if (ob.habits.length < 3) ob.habits = [...ob.habits, id];
+            else toast(t('Three is enough for the first day.'));
+            obPaintHabits();
+          }),
+        );
+        $('obHabitHint').textContent = ob.habits.length
+          ? t('{0} of 3 chosen', num(ob.habits.length))
+          : t('Three is enough to start. You can add more later.');
+      }
+      function obPaintFirst() {
+        const box = $('obFirst');
+        box.innerHTML = ob.habits
+          .map((id) => {
+            const name = (OB_CANDIDATES.find((row) => row[0] === id) || [id, id])[1];
+            const done = ob.logged.includes(id);
+            return `<button type="button" class="obHabit" data-ob-log="${esc(id)}" aria-pressed="${done}"><span class="obTick" aria-hidden="true">✓</span><span>${esc(t(name))}</span></button>`;
+          })
+          .join('');
+        box.querySelectorAll('[data-ob-log]').forEach((el) =>
+          el.addEventListener('click', () => {
+            const id = el.dataset.obLog;
+            ob.logged = ob.logged.includes(id)
+              ? ob.logged.filter((x) => x !== id)
+              : [...ob.logged, id];
+            obPaintFirst();
+            const done = Math.max(ONBOARD_START_AT, ob.logged.length);
+            $('obFirstNote').textContent = done
+              ? t('{0} of {1} done. That is the start.', num(done), num(ob.habits.length))
+              : t('The first tick is the hard one. Tap one habit you can do today.');
+          }),
+        );
+      }
+      function obFinish(skipped) {
+        const chosen = skipped ? [] : ob.habits;
+        data = mergeData({ ...initial(), habits: [] });
+        chosen.forEach((id, index) => {
+          const row = OB_CANDIDATES.find((c) => c[0] === id) || [id, id, 'Personal'];
+          data.habits.push({
+            id,
+            name: row[1],
+            category: row[2],
+            frequency: 'Daily',
+            unit: 'Yes/No',
+            active: true,
+          });
+          setCue(id, { window: ob.window });
+        });
+        if (!skipped && ob.logged.length) {
+          const today = DAY();
+          data.tracking[today] ??= {};
+          ob.logged.forEach((id) => {
+            data.tracking[today][id] = { completed: true, loggedAt: new Date().toISOString() };
+          });
+        }
+        data.settings.name = ob.name.trim();
+        data.settings.prayerMode = ['five', 'day', 'none'].includes(ob.prayer) ? ob.prayer : 'five';
         proudDirty = false;
-        logEvent('onboarding_step', { step: 1, choice: useTemplate ? 'template' : 'empty' });
+        logEvent('onboarding_step', {
+          step: ONBOARD_STEPS,
+          choice: skipped ? 'skipped' : 'habits-' + chosen.length,
+        });
         $('startGate').hidden = true;
         $('appSidebar').inert = false;
         $('appMain').inert = false;
         render();
         persist();
-        toast(t(useTemplate ? 'Starter template loaded' : 'Empty list ready'));
       }
+      function obNextStep() {
+        if (ob.step === 1) ob.name = ($('obName')?.value || '').trim();
+        if (ob.step === 4 && !ob.habits.length) {
+          toast(t('Pick at least one habit, or skip the setup.'));
+          return;
+        }
+        if (ob.step === ONBOARD_STEPS) {
+          if (!ob.logged.length) {
+            toast(t('Tick one habit, or skip the setup.'));
+            return;
+          }
+          obFinish(false);
+          return;
+        }
+        ob.step = Math.min(ONBOARD_STEPS, ob.step + 1);
+        obPaint();
+      }
+      function obBackStep() {
+        if (ob.step === 1) return;
+        ob.step = Math.max(1, ob.step - 1);
+        obPaint();
+      }
+      function showStartGate() {
+        logEvent('onboarding_step', { step: 0 });
+        ob.step = 1;
+        ob.logged = [];
+        $('startGate').hidden = false;
+        $('appSidebar').inert = true;
+        $('appMain').inert = true;
+        obPaint();
+      }
+
       async function onAuthStateChanged(user) {
         currentUser = user || null;
         if (!currentUser) {
@@ -6900,6 +7131,120 @@
         </div>
       </div>
     </div>
+  <style id="onboarding">
+    .obCard {
+      max-width: 460px;
+      width: 100%;
+    }
+    .obHead {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+    .obCount {
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .obSkip {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      min-height: 44px;
+      padding: 0 6px;
+    }
+    .obStep h1 {
+      font-size: 22px;
+      font-weight: 800;
+      margin: 0 0 6px;
+      line-height: 1.35;
+    }
+    .obStep .sub {
+      margin: 0 0 16px;
+    }
+    .obChoices {
+      display: grid;
+      gap: 8px;
+    }
+    .obChoices button {
+      min-height: 48px;
+      border-radius: var(--radius-ctl);
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font: inherit;
+      font-size: 15px;
+      font-weight: 600;
+      text-align: start;
+      padding: 12px 14px;
+      cursor: pointer;
+    }
+    .obChoices button[aria-pressed='true'] {
+      border-color: var(--coral-solid);
+      box-shadow: inset 0 0 0 1px var(--coral-solid);
+      background: var(--saffron-tint);
+    }
+    .obHabits {
+      display: grid;
+      gap: 6px;
+      max-height: 44vh;
+      overflow: auto;
+      padding-inline-end: 2px;
+    }
+    .obHabit {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-height: 48px;
+      padding: 8px 12px;
+      border-radius: var(--radius-ctl);
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      font: inherit;
+      font-size: 15px;
+      text-align: start;
+      cursor: pointer;
+    }
+    .obHabit[aria-pressed='true'] {
+      border-color: var(--coral-solid);
+      box-shadow: inset 0 0 0 1px var(--coral-solid);
+    }
+    .obHabit .obTick {
+      width: 24px;
+      height: 24px;
+      flex: none;
+      border-radius: 50%;
+      border: 2px solid var(--track);
+      display: grid;
+      place-items: center;
+      font-size: 13px;
+      color: transparent;
+    }
+    .obHabit[aria-pressed='true'] .obTick {
+      background: var(--coral-solid);
+      border-color: var(--coral-solid);
+      color: #fff;
+    }
+    .obActions {
+      display: flex;
+      gap: 10px;
+      margin-top: 18px;
+    }
+    .obActions .primary {
+      flex: 1;
+      min-height: 48px;
+    }
+    .obActions .secondary {
+      min-height: 48px;
+    }
+  </style>
   <style id="look-fixes">
     /* ---- Look fixes measured against the spec, not guessed at ----
        Every number here comes from reading the computed colour and the background behind it in
