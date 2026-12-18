@@ -3173,6 +3173,28 @@
           return false;
         }
       }
+      // Every tracker key on this device belongs to the account that is signed in. On sign-out
+      // the departing account's cache is removed, so the next person to use this browser cannot
+      // read it. Keys left behind by older builds are swept at the same time.
+      function clearDeviceCache() {
+        try {
+          const doomed = [];
+          for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (!key || key === LANG_KEY) continue;
+            if (
+              key === LOCAL_KEY ||
+              key.startsWith(LOCAL_KEY + ':') ||
+              key === WEEK_WEIGHT_KEY ||
+              key.startsWith(WEEK_WEIGHT_KEY + ':')
+            )
+              doomed.push(key);
+          }
+          doomed.forEach((key) => localStorage.removeItem(key));
+        } catch (error) {
+          console.warn('Could not clear the device cache', error);
+        }
+      }
 
       // ---- Data layer: Firestore, one profile document plus subcollections ----
       // users/{uid}                     profile and settings only, plus schemaVersion
@@ -4259,7 +4281,10 @@
         setRecordingStatus('Selected: {0}. Save the entry to upload it.', file.name);
       }
       // Weekly calculations read the tracker’s dated records.      // Weekly calculations read the tracker’s dated records. Manually added weights stay separate.
+      // Weight readings are user data, so the device copy is namespaced by uid like the rest
+      // of the cache. Signing out removes it with everything else.
       const WEEK_WEIGHT_KEY = 'akpLifeTrackerWeekWeightV1';
+      const weekWeightKey = () => WEEK_WEIGHT_KEY + storageSuffix;
       const WEEK_TEXT = {
         tab: ['Week', 'الأسبوع'],
         title: ['Your week', 'أسبوعك'],
@@ -4303,10 +4328,10 @@
         weightPlaceholder: ['e.g. 72.5', 'مثال: ٧٢٫٥'],
         weightSave: ['Save weight', 'احفظ الوزن'],
         weightNote: [
-          'Weight entries are stored on this device.',
-          'قياسات الوزن بتتحفظ على الجهاز ده بس.',
+          'Weight entries are saved to your account.',
+          'قياسات الوزن بتتحفظ في حسابك.',
         ],
-        weightSaved: ['Weight saved on this device.', 'الوزن اتحفظ على الجهاز ده.'],
+        weightSaved: ['Weight saved.', 'الوزن اتحفظ.'],
         weightFailed: [
           'Could not save weight on this device.',
           'ماقدرناش نحفظ الوزن على الجهاز ده.',
@@ -4375,7 +4400,7 @@
       function readPrivateWeights() {
         let stored = {};
         try {
-          const value = JSON.parse(localStorage.getItem(WEEK_WEIGHT_KEY) || '{}');
+          const value = JSON.parse(localStorage.getItem(weekWeightKey()) || '{}');
           stored = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
         } catch (error) {
           stored = {};
@@ -4590,7 +4615,7 @@
           try {
             const weights = readPrivateWeights();
             weights[date] = value;
-            localStorage.setItem(WEEK_WEIGHT_KEY, JSON.stringify(weights));
+            localStorage.setItem(weekWeightKey(), JSON.stringify(weights));
             data.weights = { ...(data.weights || {}), [date]: value };
             persist();
             $('weekWeight').value = '';
@@ -4818,6 +4843,8 @@
       async function onAuthStateChanged(user) {
         currentUser = user || null;
         if (!currentUser) {
+          // Drop the previous account's cached copy before the app forgets which uid it was.
+          if (storageSuffix) clearDeviceCache();
           storageSuffix = '';
           serverConnected = false;
           data = initial();
