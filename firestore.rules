@@ -1,0 +1,37 @@
+rules_version = '2';
+
+// كل مستخدم يقرأ ويكتب مستنده هو بس: /users/{uid}
+// أي مسار تاني مقفول.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedInAs(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+
+    // شكل البيانات اللي التطبيق بيكتبه: عادات، تسجيلات، صلوات، أهداف، مراجعات، يوميات، إعدادات.
+    function validState(d) {
+      return d.keys().hasOnly([
+          'habits', 'tracking', 'prayers', 'goals', 'reviews', 'settings', 'journal', 'updatedAt'
+        ])
+        && d.habits is list && d.habits.size() <= 200
+        && d.tracking is map
+        && d.prayers is map
+        && d.goals is list && d.goals.size() <= 100
+        && d.reviews is map
+        && d.settings is map
+        && d.journal is list && d.journal.size() <= 2000;
+    }
+
+    match /users/{uid} {
+      allow get: if signedInAs(uid);
+      allow list: if false;
+      allow create, update: if signedInAs(uid) && validState(request.resource.data);
+      allow delete: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
