@@ -3,7 +3,10 @@
    من الكاش المحلي (Firestore persistence + كاش التطبيق نفسه).
 
    استراتيجية الكاش:
-   - ملفات التطبيق (index.html, firebase-config.js, manifest, offline.html, الأيقونات):
+   - index.html: network-first. الصفحة نفسها هي اللي بتتغيّر مع كل إصدار، وcache-first كان
+     بيخلي أول فتحة بعد النشر تخدم نسخة قديمة — يعني نص اتصلح يفضل ظاهر أو نص إنجليزي يلمع
+     لحظة. لو مفيش شبكة، الكاش هو اللي بيخدم، فالأوفلاين لسه شغال.
+   - باقي ملفات التطبيق (firebase-config.js, manifest, offline.html, الأيقونات):
      cache-first مع تحديث في الخلفية، فالصفحة تفتح فورًا حتى بدون شبكة.
    - سكربتات Firebase SDK من gstatic: cache-first، لأن بدونها التطبيق مش هيقدر
      يشتغل offline أصلًا.
@@ -14,7 +17,7 @@
 
 /* Bump CACHE_NAME on every release: activation deletes every other cache, so the old
    shell is never served again once the new worker takes over. */
-const CACHE_NAME = 'akp-v2-shell-v5';
+const CACHE_NAME = 'akp-v2-shell-v6';
 
 const SHELL = [
   './',
@@ -60,6 +63,24 @@ self.addEventListener('activate', (event) => {
       )
   );
 });
+
+function networkFirst(request, fallbackUrl) {
+  return fetch(request)
+    .then((response) => {
+      if (response && response.ok) {
+        const copy = response.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
+        return response;
+      }
+      return caches.match(request, { ignoreSearch: true }).then((hit) => hit || response);
+    })
+    .catch(() =>
+      caches.match(request, { ignoreSearch: true }).then((hit) => {
+        if (hit) return hit;
+        return fallbackUrl ? caches.match(fallbackUrl, { ignoreSearch: true }) : undefined;
+      }),
+    );
+}
 
 function cacheFirst(request, fallbackUrl) {
   return caches.match(request, { ignoreSearch: true }).then((hit) => {
