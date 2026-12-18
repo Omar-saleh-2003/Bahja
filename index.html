@@ -2156,6 +2156,7 @@
       <div class="authCard">
         <h1>Welcome! How do you want to start?</h1>
         <p class="sub">You can change or remove any habit later from Settings.</p>
+        <label class="startField">Your name<input id="startNameInput" maxlength="120" placeholder="Your name" autocomplete="given-name" /></label>
         <div class="actions" style="flex-direction: column; gap: 10px">
           <button type="button" class="primary" id="startTemplate">Start with the starter habits</button>
           <button type="button" class="secondary" id="startEmpty">Start empty</button>
@@ -2412,7 +2413,6 @@
               ><label
                 >Entry<textarea
                   id="journalText"
-                  maxlength="50000"
                   placeholder="Write your thoughts, what happened today, what you learned..."
                 ></textarea></label
               ><label
@@ -3158,8 +3158,8 @@
           options,
         );
       };
-      const langName = (value) =>
-        isArabic() && value === 'Omar' ? 'عمر' : value || (isArabic() ? 'عمر' : 'Omar');
+      // The app never invents a name: an account with no name is greeted without one.
+      const langName = (value) => String(value ?? '').trim();
       const decimal = (value) =>
         String(value ?? '')
           .replace(/[٠-٩۰-۹]/g, (x) => String(x.charCodeAt(0) & 15))
@@ -3312,7 +3312,7 @@
         ],
         reviews: {},
         journal: [],
-        settings: { name: 'Omar', theme: 'system', language: 'ar' },
+        settings: { name: '', theme: 'system', language: 'ar' },
       });
 
       let data = initial();
@@ -3433,17 +3433,6 @@
         return out;
       }
 
-      // A habit entry holds whatever the user typed, and a pasted note has no length of its own.
-      // One oversized day document makes Firestore reject the whole batch, so every save in the
-      // app would fail at once. Cap the free text here, well under the 1 MB document limit.
-      function habitEntryForDoc(entry) {
-        if (!entry || typeof entry !== 'object') return entry;
-        const out = { ...entry };
-        if (out.note !== undefined) out.note = String(out.note).slice(0, 2000);
-        if (out.value !== undefined) out.value = String(out.value).slice(0, 40);
-        return out;
-      }
-
       // In-memory state -> Firestore documents.
       function stateToDocs(state) {
         const habits = {},
@@ -3478,12 +3467,7 @@
           const doc = {
             date,
             prayers: JSON.parse(JSON.stringify(prayerDay)),
-            habits: Object.fromEntries(
-              Object.entries(JSON.parse(JSON.stringify(habitDay))).map(([id, entry]) => [
-                id,
-                habitEntryForDoc(entry),
-              ]),
-            ),
+            habits: JSON.parse(JSON.stringify(habitDay)),
           };
           // The mark times ride inside the day's document, so the conflict guard compares them
           // with the rest of the day instead of needing a collection of their own.
@@ -3510,7 +3494,7 @@
             title: String(entry.title || '').slice(0, 200),
             date: String(entry.date || '').slice(0, 10),
             createdAt: String(entry.createdAt || ''),
-            text: String(entry.text || '').slice(0, 50000),
+            text: String(entry.text || '').slice(0, 20000),
             mood: String(entry.mood || '').slice(0, 30),
           };
           if (entry.audioUrl) journals[id].audioUrl = String(entry.audioUrl).slice(0, 500);
@@ -3621,7 +3605,7 @@
           weights: legacy.weights || {},
           settings: {
             ...(legacy.settings || {}),
-            name: legacy.settings?.name || legacy.displayName || 'Omar',
+            name: legacy.settings?.name || legacy.displayName || '',
             timezone: legacy.settings?.timezone || legacy.timezone,
             prayerMethod: legacy.settings?.prayerMethod || legacy.prayerMethod,
             tone: legacy.settings?.tone || legacy.tone,
@@ -3929,9 +3913,7 @@
         el.textContent = detail ? t(key, genericError(detail)) : t(key);
         el.className = 'settingsRow ' + state;
         const banner = $('appOfflineBanner');
-        // A held-back change already has its own notice above. Saying the app is offline on top of
-        // it would be a second wrong claim about what has been saved.
-        banner.style.display = state === 'disconnected' && !pendingConflicts.size ? 'block' : 'none';
+        banner.style.display = state === 'disconnected' ? 'block' : 'none';
         if (state === 'disconnected')
           banner.textContent = t(
             localStorageFailed
@@ -4310,18 +4292,16 @@
           month: 'long',
           year: 'numeric',
         });
-        $('greeting').textContent = t(
-          'Greeting',
-          t(
-            now.getHours() < 12
-              ? 'Good morning'
-              : now.getHours() < 18
-                ? 'Good afternoon'
-                : 'Good evening',
-          ),
-          langName(data.settings.name),
+        const who = langName(data.settings.name);
+        const period = t(
+          now.getHours() < 12
+            ? 'Good morning'
+            : now.getHours() < 18
+              ? 'Good afternoon'
+              : 'Good evening',
         );
-        $('headerAvatar').textContent = Array.from(langName(data.settings.name).trim())[0] || '•';
+        $('greeting').textContent = who ? t('Greeting', period, who) : period;
+        $('headerAvatar').textContent = Array.from(who)[0] || '•';
         renderToday();
         renderCalendar();
         renderGoals();
@@ -4429,7 +4409,7 @@
         const x = data.tracking[DAY()]?.[id] || {};
         $('modalTitle').textContent = t(h.name);
         $('modalBody').innerHTML =
-          `<form class="form" id="habitProgressForm"><label>${esc(t(h.unit))}<input name="value" type="number" step="any" value="${esc(x.value || '')}"></label><label>${esc(t('Notes'))}<textarea name="note" maxlength="2000">${esc(x.note || '')}</textarea></label><button class="primary">${esc(t('Save progress'))}</button></form>`;
+          `<form class="form" id="habitProgressForm"><label>${esc(t(h.unit))}<input name="value" type="number" step="any" value="${esc(x.value || '')}"></label><label>${esc(t('Notes'))}<textarea name="note">${esc(x.note || '')}</textarea></label><button class="primary">${esc(t('Save progress'))}</button></form>`;
         $('modal').classList.add('open');
         $('habitProgressForm').addEventListener('submit', (event) => saveHabit(event, id));
       }
@@ -4757,19 +4737,13 @@
           throw error;
         }
       }
-      // Only an http(s) link may become a clickable href: a javascript: URL arriving inside a
-      // backup file would otherwise run as code in the user's own session.
-      const safeLink = (value) => {
-        const url = String(value ?? '').trim();
-        return /^https?:\/\//i.test(url) ? url : '';
-      };
       function renderJournal() {
         $('journalEntries').innerHTML = data.journal.length
           ? [...data.journal]
               .reverse()
               .map(
                 (entry) =>
-                  `<article class="entry"><div class="entryHead"><div><b>${esc(entry.title || t('Untitled entry'))}</b><div class="muted small">${esc(isoLabel(entry.date))} · ${esc(t(entry.mood || ''))}</div></div></div><p dir="auto">${esc(entry.text || '')}</p>${safeLink(entry.audioUrl) ? `<a href="${esc(safeLink(entry.audioUrl))}" target="_blank" rel="noopener noreferrer">${esc(t('Open voice recording in Google Drive ↗'))}</a>` : ''}</article>`,
+                  `<article class="entry"><div class="entryHead"><div><b>${esc(entry.title || t('Untitled entry'))}</b><div class="muted small">${esc(isoLabel(entry.date))} · ${esc(t(entry.mood || ''))}</div></div></div><p dir="auto">${esc(entry.text || '')}</p>${entry.audioUrl ? `<a href="${esc(entry.audioUrl)}" target="_blank" rel="noopener noreferrer">${esc(t('Open voice recording in Google Drive ↗'))}</a>` : ''}</article>`,
               )
               .join('')
           : `<div class="empty muted">${esc(t('No journal entries yet. Your first entry can start here.'))}</div>`;
@@ -5396,7 +5370,7 @@
           else if (schemeQuery.addListener) schemeQuery.addListener(onSchemeChange);
         }
         $('saveSettingsBtn').addEventListener('click', () => {
-          data.settings.name = $('nameInput').value.trim() || 'Omar';
+          data.settings.name = $('nameInput').value.trim();
           data.settings.theme = $('themeSelect').value;
           persist();
           toast(t('Settings saved'));
@@ -5497,7 +5471,10 @@
         $('appMain').inert = true;
       }
       function chooseStart(useTemplate) {
+        // Read the setup answers before the state is replaced below.
+        const startName = ($('startNameInput')?.value || '').trim();
         data = mergeData({ ...initial(), habits: useTemplate ? templateHabits() : [] });
+        data.settings.name = startName;
         proudDirty = false;
         $('startGate').hidden = true;
         $('appSidebar').inert = false;
