@@ -4729,13 +4729,19 @@
           throw error;
         }
       }
+      // Only an http(s) link may become a clickable href: a javascript: URL arriving inside a
+      // backup file would otherwise run as code in the user's own session.
+      const safeLink = (value) => {
+        const url = String(value ?? '').trim();
+        return /^https?:\/\//i.test(url) ? url : '';
+      };
       function renderJournal() {
         $('journalEntries').innerHTML = data.journal.length
           ? [...data.journal]
               .reverse()
               .map(
                 (entry) =>
-                  `<article class="entry"><div class="entryHead"><div><b>${esc(entry.title || t('Untitled entry'))}</b><div class="muted small">${esc(isoLabel(entry.date))} · ${esc(t(entry.mood || ''))}</div></div></div><p dir="auto">${esc(entry.text || '')}</p>${entry.audioUrl ? `<a href="${esc(entry.audioUrl)}" target="_blank" rel="noopener noreferrer">${esc(t('Open voice recording in Google Drive ↗'))}</a>` : ''}</article>`,
+                  `<article class="entry"><div class="entryHead"><div><b>${esc(entry.title || t('Untitled entry'))}</b><div class="muted small">${esc(isoLabel(entry.date))} · ${esc(t(entry.mood || ''))}</div></div></div><p dir="auto">${esc(entry.text || '')}</p>${safeLink(entry.audioUrl) ? `<a href="${esc(safeLink(entry.audioUrl))}" target="_blank" rel="noopener noreferrer">${esc(t('Open voice recording in Google Drive ↗'))}</a>` : ''}</article>`,
               )
               .join('')
           : `<div class="empty muted">${esc(t('No journal entries yet. Your first entry can start here.'))}</div>`;
