@@ -2386,6 +2386,7 @@
               ><label
                 >Entry<textarea
                   id="journalText"
+                  maxlength="50000"
                   placeholder="Write your thoughts, what happened today, what you learned..."
                 ></textarea></label
               ><label
@@ -3483,7 +3484,7 @@
             title: String(entry.title || '').slice(0, 200),
             date: String(entry.date || '').slice(0, 10),
             createdAt: String(entry.createdAt || ''),
-            text: String(entry.text || '').slice(0, 20000),
+            text: String(entry.text || '').slice(0, 50000),
             mood: String(entry.mood || '').slice(0, 30),
           };
           if (entry.audioUrl) journals[id].audioUrl = String(entry.audioUrl).slice(0, 500);
