@@ -2649,7 +2649,6 @@
               <h2 style="margin: 0">Goals</h2>
               <p id="goalSummary" class="muted"></p>
             </div>
-            <button class="primary" id="addGoalBtn">＋ Add goal</button>
           </div>
         </div>
         <div class="grid grid2 space-before" id="goalsGrid"></div>
@@ -2692,6 +2691,13 @@
         </div>
       </section>
       <section id="progress" class="view">
+        <div class="levelSwitch" role="group" aria-label="Progress level">
+          <button type="button" data-level="week" aria-pressed="true">Week</button>
+          <button type="button" data-level="month" aria-pressed="false">Month</button>
+          <button type="button" data-level="habit" aria-pressed="false">One habit</button>
+        </div>
+        <div id="levelBody"></div>
+        <div id="weekBody">
         <div class="grid grid3" id="kpis"></div>
         <div class="grid grid2 space-before">
           <div class="card">
@@ -2707,6 +2713,7 @@
           <h3>Last 7 days</h3>
           <div class="chart" id="weekChart"></div>
           <div class="status">Bars show each day's completion percentage.</div>
+        </div>
         </div>
       </section>
       </div>
@@ -3267,6 +3274,23 @@
         'After Fajr': 'بعد الفجر',
         'Any time': 'أي وقت',
         'No cue': 'من غير إشارة',
+        Week: 'الأسبوع',
+        Month: 'الشهر',
+        'One habit': 'عادة واحدة',
+        'Last 28 days': 'آخر ٢٨ يوم',
+        'Average completion': 'متوسط الإنجاز',
+        'Days at 70% or more': 'أيام ٧٠٪ أو أكتر',
+        'Strongest habit': 'أقوى عادة',
+        'Weakest habit': 'أضعف عادة',
+        'A month is long enough to show a direction, and short enough to still change it.':
+          'الشهر كفاية إنه يوريك اتجاه، وقصير كفاية إنك لسه تقدر تغيّره.',
+        Habit: 'العادة',
+        'Current streak': 'السلسلة الحالية',
+        'Done in the last 8 weeks': 'اتعمل في آخر ٨ أسابيع',
+        'Each bar is one week, newest on the right.': 'كل عمود أسبوع، والأحدث على اليمين.',
+        '{0} completions in the last 8 weeks': '{0} مرة في آخر ٨ أسابيع',
+        'Add a habit and its goal appears here.': 'ضيف عادة، وهدفها هيظهر هنا.',
+        'This week · {0} to go': 'الأسبوع ده · باقي {0}',
         Skip: 'تخطّي',
         'Step {0} of {1}': 'خطوة {0} من {1}',
         Back: 'رجوع',
@@ -5041,29 +5065,52 @@
           }),
         );
       }
+      // A goal was a second list you had to keep in step with your habits by hand: the same
+      // "exercise four times a week" written twice, one copy counting and one copy not. The goal
+      // is now read off the habit's own frequency and the last seven days of check-ins, so there
+      // is nothing to keep in step. The old goals documents are left in the account untouched.
+      const FREQUENCY_TARGET = {
+        Daily: 7,
+        '5x Week': 5,
+        '4x Week': 4,
+        '3x Week': 3,
+        '2x Week': 2,
+        Weekly: 1,
+      };
+      function derivedGoals() {
+        const days = lastDays(7);
+        return data.habits
+          .filter((habit) => habit.active !== false)
+          .map((habit) => {
+            const target = FREQUENCY_TARGET[habit.frequency] || 7;
+            const value = days.filter((date) => data.tracking[date]?.[habit.id]?.completed).length;
+            return {
+              id: habit.id,
+              name: habit.name,
+              value,
+              target,
+              pct: Math.min(100, Math.round((value / target) * 100)),
+            };
+          })
+          .sort((a, b) => b.pct - a.pct);
+      }
       function renderGoals() {
-        $('goalSummary').textContent = t(
-          'Goals count',
-          num(data.goals.filter((g) => Number(g.value) >= Number(g.target)).length),
-          num(data.goals.length),
-        );
-        $('goalsGrid').innerHTML = data.goals
+        const goals = derivedGoals();
+        // Arabic counts 3 to 10 with a plural (أهداف) and 11+ with the singular again; the shared
+        // "Goals count" string could only ever say هدف, so this one is written here.
+        const reached = goals.filter((goal) => goal.value >= goal.target).length;
+        const goalWord = goals.length >= 3 && goals.length <= 10 ? 'أهداف' : 'هدف';
+        $('goalSummary').textContent = goals.length
+          ? isArabic()
+            ? 'حقّقت ' + num(reached) + ' من ' + num(goals.length) + ' ' + goalWord
+            : t('Goals count', num(reached), num(goals.length))
+          : t('Add a habit and its goal appears here.');
+        $('goalsGrid').innerHTML = goals
           .map(
-            (g) =>
-              `<div class="card"><div class="entryHead"><b>${esc(t(g.name))}</b><bdi class="digits" dir="ltr">${num(Number(g.value) || 0)}/${num(Number(g.target) || 0)}</bdi></div><div class="bar"><i style="width:${Math.min(100, ((Number(g.value) || 0) / Math.max(1, Number(g.target) || 1)) * 100)}%"></i></div><div class="actions" style="margin-top:13px"><button class="secondary" data-goal-plus="${g.id}">${esc(t('＋ Progress'))}</button><button class="secondary" data-goal-edit="${g.id}">${esc(t('Edit'))}</button><button class="danger" data-goal-delete="${g.id}">${esc(t('Delete'))}</button></div></div>`,
+            (goal) =>
+              `<div class="card goalCard"><div class="entryHead"><b>${esc(t(goal.name))}</b><bdi class="digits" dir="ltr">${num(goal.value)}/${num(goal.target)}</bdi></div><div class="bar"><i style="width:${goal.pct}%"></i></div><p class="muted small">${esc(t('This week · {0} to go', num(Math.max(0, goal.target - goal.value))))}</p></div>`,
           )
           .join('');
-        $('goalsGrid')
-          .querySelectorAll('[data-goal-plus]')
-          .forEach((b) => b.addEventListener('click', () => goalPlus(Number(b.dataset.goalPlus))));
-        $('goalsGrid')
-          .querySelectorAll('[data-goal-edit]')
-          .forEach((b) => b.addEventListener('click', () => editGoal(Number(b.dataset.goalEdit))));
-        $('goalsGrid')
-          .querySelectorAll('[data-goal-delete]')
-          .forEach((b) =>
-            b.addEventListener('click', () => deleteGoal(Number(b.dataset.goalDelete))),
-          );
       }
       function goalPlus(id) {
         data.goals = data.goals.map((g) =>
@@ -5098,7 +5145,101 @@
         data.goals = data.goals.filter((g) => g.id !== id);
         persist();
       }
+      // Three levels, because one number cannot answer three different questions: how was this
+      // week, how is this month going, and how is this one habit doing.
+      let progressLevel = 'week';
+      let progressHabitId = '';
+      function setProgressLevel(level) {
+        progressLevel = ['week', 'month', 'habit'].includes(level) ? level : 'week';
+        document
+          .querySelectorAll('#progress [data-level]')
+          .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.level === progressLevel)));
+        const weekBody = $('weekBody');
+        if (weekBody) weekBody.hidden = progressLevel !== 'week';
+        renderProgress();
+      }
+      function levelDays(count) {
+        return Array.from({ length: count }, (_, i) => shiftIso(DAY(), -(count - 1 - i)));
+      }
+      function renderMonthLevel() {
+        const days = levelDays(28);
+        const percents = days.map((d) => statsFor(d).pct);
+        const avg = Math.round(percents.reduce((a, b) => a + b, 0) / days.length);
+        const good = percents.filter((p) => p >= 70).length;
+        const habits = data.habits.filter((h) => h.active);
+        const score = (h) => days.filter((d) => data.tracking[d]?.[h.id]?.completed).length;
+        const ranked = [...habits].sort((a, b) => score(b) - score(a));
+        const best = ranked[0];
+        const weakest = ranked[ranked.length - 1];
+        const row = (label, value) =>
+          `<div class="settingsRow"><span>${esc(t(label))}</span><b>${value}</b></div>`;
+        return `<div class="card">
+          <h3>${esc(t('Last 28 days'))}</h3>
+          ${row('Average completion', percent(avg))}
+          ${row('Days at 70% or more', num(good) + ' / ' + num(days.length))}
+          ${best ? row('Strongest habit', esc(t(best.name)) + ' · ' + num(score(best)) + ' / ' + num(days.length)) : ''}
+          ${weakest && weakest !== best ? row('Weakest habit', esc(t(weakest.name)) + ' · ' + num(score(weakest)) + ' / ' + num(days.length)) : ''}
+          <p class="muted small">${esc(t('A month is long enough to show a direction, and short enough to still change it.'))}</p>
+        </div>`;
+      }
+      function habitStreak(id) {
+        let streak = 0;
+        let day = DAY();
+        // Today counts only once it is ticked; an unticked today does not break the run yet.
+        if (!data.tracking[day]?.[id]?.completed) day = shiftIso(day, -1);
+        while (data.tracking[day]?.[id]?.completed) {
+          streak++;
+          day = shiftIso(day, -1);
+        }
+        return streak;
+      }
+      function renderHabitLevel() {
+        const habits = data.habits.filter((h) => h.active);
+        if (!habits.length) return `<div class="card"><p class="muted">${esc(t('No active habits.'))}</p></div>`;
+        if (!habits.some((h) => h.id === progressHabitId)) progressHabitId = habits[0].id;
+        const habit = habits.find((h) => h.id === progressHabitId) || habits[0];
+        // Eight weeks, newest last: each bar is that week's completion for this one habit.
+        const weeks = [];
+        for (let w = 7; w >= 0; w--) {
+          const end = shiftIso(DAY(), -w * 7);
+          const days = Array.from({ length: 7 }, (_, i) => shiftIso(end, -(6 - i)));
+          const done = days.filter((d) => data.tracking[d]?.[habit.id]?.completed).length;
+          weeks.push({ done, label: localDate(new Date(end + 'T12:00:00')).slice(5) });
+        }
+        const max = Math.max(1, ...weeks.map((w) => w.done));
+        const total = weeks.reduce((sum, w) => sum + w.done, 0);
+        return `<div class="card">
+          <h3>${esc(t('One habit'))}</h3>
+          <div class="habitPick">
+            <label class="muted small" for="habitPickSelect">${esc(t('Habit'))}</label>
+            <select id="habitPickSelect">${habits.map((h) => `<option value="${esc(h.id)}"${h.id === habit.id ? ' selected' : ''}>${esc(t(h.name))}</option>`).join('')}</select>
+          </div>
+          <div class="habitBars" role="img" aria-label="${esc(t('{0} completions in the last 8 weeks', num(total)))}">
+            ${weeks.map((w) => `<span class="${w.done ? 'done' : ''}" style="height:${Math.max(6, Math.round((w.done / max) * 100))}%"></span>`).join('')}
+          </div>
+          <div class="habitBarLabels">${weeks.map((w) => `<span>${esc(num(w.done))}</span>`).join('')}</div>
+          <div class="settingsRow"><span>${esc(t('Current streak'))}</span><b>${esc(num(habitStreak(habit.id)))}</b></div>
+          <div class="settingsRow"><span>${esc(t('Done in the last 8 weeks'))}</span><b>${esc(num(total))}</b></div>
+          <p class="muted small">${esc(t('Each bar is one week, newest on the right.'))}</p>
+        </div>`;
+      }
+      function renderLevelBody() {
+        const box = $('levelBody');
+        if (!box) return;
+        if (progressLevel === 'week') {
+          box.innerHTML = '';
+          return;
+        }
+        box.innerHTML = progressLevel === 'month' ? renderMonthLevel() : renderHabitLevel();
+        const pick = $('habitPickSelect');
+        if (pick)
+          pick.addEventListener('change', () => {
+            progressHabitId = pick.value;
+            renderProgress();
+          });
+      }
       function renderProgress() {
+        renderLevelBody();
         const p = statsFor(DAY()).pct,
           dates = Array.from({ length: 7 }, (_, i) => {
             const d = new Date();
@@ -5209,6 +5350,18 @@
               `<option value="${key}">${esc(t(CUE_WINDOW_LABELS[key]))}</option>`,
           ).join('');
       }
+      // The collapsed line is a summary of the fields behind it. Editing the window or the cue
+      // there used to leave the old chip showing until something else re-rendered the list, so
+      // the two are painted together now.
+      function paintCueChip(id) {
+        const row = document.querySelector('[data-habit-row="' + id + '"]');
+        if (!row) return;
+        const cue = cueOf(id);
+        const windowChip = row.querySelector('.windowChip');
+        const cueChip = row.querySelector('.cueChip');
+        if (windowChip) windowChip.textContent = t(CUE_WINDOW_LABELS[cue.window]);
+        if (cueChip) cueChip.textContent = cue.cue ? '«' + cue.cue + '»' : t('No cue');
+      }
       // Which habit's fields are open. A change re-renders the whole list, so the state has to
       // live outside the DOM or the row would close under the person's hands.
       const openEdits = new Set();
@@ -5253,12 +5406,14 @@
         box.querySelectorAll('[data-window]').forEach((el) =>
           el.addEventListener('change', () => {
             setCue(el.dataset.window, { window: el.value });
+            paintCueChip(el.dataset.window);
             renderToday();
           }),
         );
         box.querySelectorAll('[data-cue]').forEach((el) =>
           el.addEventListener('change', () => {
             setCue(el.dataset.cue, { cue: el.value });
+            paintCueChip(el.dataset.cue);
             renderToday();
           }),
         );
@@ -6229,7 +6384,6 @@
         document.addEventListener('keydown', (event) => {
           if (event.key === 'Escape') closeModal();
         });
-        $('addGoalBtn').addEventListener('click', addGoal);
         $('addHabitForm').addEventListener('submit', addHabitFromForm);
         $('loadTemplateBtn').addEventListener('click', loadTemplate);
         $('authForm').addEventListener('submit', submitAuth);
@@ -6355,6 +6509,9 @@
           });
         $('syncBtn').addEventListener('click', () => syncFromServer(false));
         $('syncBtn2').addEventListener('click', () => syncFromServer(false));
+        document.querySelectorAll('#progress [data-level]').forEach((button) =>
+          button.addEventListener('click', () => setProgressLevel(button.dataset.level)),
+        );
         if ($('measureCopy')) $('measureCopy').addEventListener('click', copyMeasureLog);
         $('exportBtn').addEventListener('click', exportBackup);
         $('importFile').addEventListener('change', importBackup);
@@ -7131,6 +7288,74 @@
         </div>
       </div>
     </div>
+  <style id="progress-levels">
+    .levelSwitch {
+      display: flex;
+      gap: 6px;
+      padding: 5px;
+      border-radius: 999px;
+      background: var(--tile);
+      margin-bottom: 14px;
+      width: fit-content;
+      max-width: 100%;
+      overflow: auto;
+    }
+    .levelSwitch button {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      font: inherit;
+      font-size: 14px;
+      font-weight: 700;
+      padding: 10px 16px;
+      border-radius: 999px;
+      min-height: 44px;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+    .levelSwitch button[aria-pressed='true'] {
+      background: var(--card);
+      color: var(--text);
+      box-shadow: var(--shadow-card);
+    }
+    .habitPick {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    .habitPick select {
+      min-height: 44px;
+      font-size: 15px;
+    }
+    .habitBars {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 6px;
+      align-items: end;
+      height: 120px;
+      margin: 10px 0 6px;
+    }
+    .habitBars span {
+      display: block;
+      background: var(--track);
+      border-radius: 6px 6px 3px 3px;
+      position: relative;
+      min-height: 4px;
+    }
+    .habitBars span.done {
+      background: var(--coral-solid);
+    }
+    .habitBarLabels {
+      display: grid;
+      grid-template-columns: repeat(8, minmax(0, 1fr));
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      text-align: center;
+    }
+  </style>
   <style id="onboarding">
     .obCard {
       max-width: 460px;
