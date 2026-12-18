@@ -3124,6 +3124,9 @@
       let recordedBlob = null;
       let serverConnected = false;
       let saveTimer = null;
+      // The proud note is typed free-form, so a re-render must not overwrite what the user has
+      // typed but not saved yet.
+      let proudDirty = false;
 
       function toast(text) {
         const box = $('toast');
@@ -3505,6 +3508,7 @@
           }
           data = loaded.state;
           serverConnected = true;
+          proudDirty = false;
           if (saveLocal()) clearLocalChanges(revision);
           render();
           setConnection('Synced with your account', 'connected');
@@ -3761,7 +3765,7 @@
         $('ringText').textContent = percent(s.pct);
         $('heroBar').style.width = s.pct + '%';
         $('checkSummary').textContent = t('Check-in count', num(s.done), num(s.list.length));
-        $('proudInput').value = data.reviews[DAY()]?.proud || '';
+        if (!proudDirty) $('proudInput').value = data.reviews[DAY()]?.proud || '';
         renderPrayerCard(data.prayers[DAY()] || {});
         renderHabitHighlights(s, tr);
         const groups = {};
@@ -3812,6 +3816,7 @@
       }
       function saveProud() {
         data.reviews[DAY()] = { ...(data.reviews[DAY()] || {}), proud: $('proudInput').value };
+        proudDirty = false;
         persist();
         toast(t('Check-in saved'));
       }
@@ -4655,6 +4660,7 @@
             const parsed = JSON.parse(reader.result);
             if (!parsed.habits || !parsed.tracking) throw localizedError('Invalid backup file.');
             data = mergeData(parsed);
+            proudDirty = false;
             await persist();
             toast(t('Backup imported'));
           } catch (error) {
@@ -4696,6 +4702,7 @@
             button.addEventListener('click', () => showView(button.dataset.view)),
           );
         $('saveProudBtn').addEventListener('click', saveProud);
+        $('proudInput').addEventListener('input', () => (proudDirty = true));
         $('closeModalBtn').addEventListener('click', closeModal);
         $('modal').addEventListener('click', (event) => {
           if (event.target === $('modal')) closeModal();
@@ -4833,6 +4840,7 @@
       }
       function chooseStart(useTemplate) {
         data = mergeData({ ...initial(), habits: useTemplate ? templateHabits() : [] });
+        proudDirty = false;
         $('startGate').hidden = true;
         $('appSidebar').inert = false;
         $('appMain').inert = false;
@@ -4848,6 +4856,7 @@
           storageSuffix = '';
           serverConnected = false;
           data = initial();
+          proudDirty = false;
           lastSavedDocs = null;
           $('accountEmail').textContent = '';
           lockApp(true);
@@ -4881,6 +4890,7 @@
           }
           data = loaded.state;
           serverConnected = true;
+          proudDirty = false;
           saveLocal();
           setConnection('Synced with your account', 'connected');
           render();
