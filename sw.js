@@ -64,24 +64,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-function networkFirst(request, fallbackUrl) {
-  return fetch(request)
-    .then((response) => {
-      if (response && response.ok) {
-        const copy = response.clone();
-        caches.open(CACHE_NAME).then((cache) => cache.put(request, copy)).catch(() => undefined);
-        return response;
-      }
-      return caches.match(request, { ignoreSearch: true }).then((hit) => hit || response);
-    })
-    .catch(() =>
-      caches.match(request, { ignoreSearch: true }).then((hit) => {
-        if (hit) return hit;
-        return fallbackUrl ? caches.match(fallbackUrl, { ignoreSearch: true }) : undefined;
-      }),
-    );
-}
-
 function cacheFirst(request, fallbackUrl) {
   return caches.match(request, { ignoreSearch: true }).then((hit) => {
     const network = fetch(request)
