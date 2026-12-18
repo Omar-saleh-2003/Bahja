@@ -1,33 +1,108 @@
 rules_version = '2';
 
-// كل مستخدم يقرأ ويكتب مستنده هو بس: /users/{uid}
-// أي مسار تاني مقفول.
+// كل مستخدم بيقرأ ويكتب الشجرة بتاعته هو بس: /users/{uid}/...
+// أي مسار تاني مقفول، ومفيش أي كتابة بره شجرة المستخدم.
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedInAs(uid) {
+    function owner(uid) {
       return request.auth != null && request.auth.uid == uid;
     }
 
-    // شكل البيانات اللي التطبيق بيكتبه: عادات، تسجيلات، صلوات، أهداف، مراجعات، يوميات، إعدادات.
-    function validState(d) {
+    // users/{uid}: البروفايل والإعدادات بس.
+    function okProfile(d) {
       return d.keys().hasOnly([
-          'habits', 'tracking', 'prayers', 'goals', 'reviews', 'settings', 'journal', 'updatedAt'
+          'schemaVersion', 'displayName', 'locale', 'timezone',
+          'prayerMethod', 'theme', 'tone', 'updatedAt'
         ])
-        && d.habits is list && d.habits.size() <= 200
-        && d.tracking is map
-        && d.prayers is map
-        && d.goals is list && d.goals.size() <= 100
-        && d.reviews is map
-        && d.settings is map
-        && d.journal is list && d.journal.size() <= 2000;
+        && d.schemaVersion == 2
+        && d.displayName is string && d.displayName.size() <= 120
+        && d.locale in ['ar', 'en']
+        && d.timezone is string && d.timezone.size() > 0 && d.timezone.size() <= 60
+        && d.prayerMethod is string && d.prayerMethod.size() <= 60
+        && d.theme in ['light', 'dark', 'system']
+        && d.tone is string && d.tone.size() <= 30;
+    }
+
+    function okHabit(d) {
+      return d.keys().hasOnly(['name', 'category', 'frequency', 'unit', 'active', 'order'])
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 120
+        && d.category is string && d.category.size() <= 60
+        && d.frequency is string && d.frequency.size() <= 30
+        && d.unit is string && d.unit.size() <= 30
+        && d.active is bool
+        && d.order is int && d.order >= 0 && d.order <= 500;
+    }
+
+    function okCheckin(d, day) {
+      return d.keys().hasOnly(['date', 'prayers', 'habits', 'mood', 'proud', 'weight'])
+        && d.date is string && d.date == day
+        && d.prayers is map && d.prayers.size() <= 10
+        && d.habits is map && d.habits.size() <= 200
+        && (!('mood' in d.keys()) || (d.mood is string && d.mood.size() <= 30))
+        && (!('proud' in d.keys()) || (d.proud is string && d.proud.size() <= 1000))
+        && (!('weight' in d.keys()) || (d.weight is number && d.weight > 0 && d.weight < 500));
+    }
+
+    function okJournal(d) {
+      return d.keys().hasOnly(['title', 'date', 'createdAt', 'text', 'mood', 'audioUrl'])
+        && d.title is string && d.title.size() <= 200
+        && d.date is string && d.date.size() <= 10
+        && d.createdAt is string && d.createdAt.size() <= 40
+        && d.text is string && d.text.size() <= 20000
+        && d.mood is string && d.mood.size() <= 30
+        && (!('audioUrl' in d.keys()) || (d.audioUrl is string && d.audioUrl.size() <= 500));
+    }
+
+    function okGoal(d) {
+      return d.keys().hasOnly(['name', 'value', 'target', 'order'])
+        && d.name is string && d.name.size() <= 120
+        && d.value is number && d.target is number && d.target >= 0
+        && d.order is int && d.order >= 0 && d.order <= 500;
+    }
+
+    function okReview(d, weekId) {
+      return d.keys().hasOnly(['weekId', 'score', 'note', 'createdAt'])
+        && d.weekId is string && d.weekId == weekId
+        && d.score is number && d.score >= 0 && d.score <= 100
+        && d.note is string && d.note.size() <= 2000;
     }
 
     match /users/{uid} {
-      allow get: if signedInAs(uid);
+      allow get: if owner(uid);
       allow list: if false;
-      allow create, update: if signedInAs(uid) && validState(request.resource.data);
+      allow create, update: if owner(uid) && okProfile(request.resource.data);
       allow delete: if false;
+
+      match /habits/{habitId} {
+        allow read: if owner(uid);
+        allow create, update: if owner(uid) && okHabit(request.resource.data);
+        allow delete: if owner(uid);
+      }
+
+      match /checkins/{day} {
+        allow read: if owner(uid);
+        allow create, update: if owner(uid) && okCheckin(request.resource.data, day);
+        allow delete: if owner(uid);
+      }
+
+      match /journals/{entryId} {
+        allow read: if owner(uid);
+        allow create, update: if owner(uid) && okJournal(request.resource.data);
+        allow delete: if owner(uid);
+      }
+
+      match /goals/{goalId} {
+        allow read: if owner(uid);
+        allow create, update: if owner(uid) && okGoal(request.resource.data);
+        allow delete: if owner(uid);
+      }
+
+      match /reviews/{weekId} {
+        allow read: if owner(uid);
+        allow create, update: if owner(uid) && okReview(request.resource.data, weekId);
+        allow delete: if owner(uid);
+      }
     }
 
     match /{document=**} {

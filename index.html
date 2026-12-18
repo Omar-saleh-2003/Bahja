@@ -2244,12 +2244,6 @@
           </div>
           <div class="bar"><i id="heroBar" style="width: 0%"></i></div>
         </div>
-        <div class="card welcome space-before">
-          <span class="pill">AI Coach · Daily message</span>
-          <h3 id="welcomeTitle">A little note for you</h3>
-          <p id="welcomeMessage">Let's start with one small step today.</p>
-          <small id="welcomeStatus" class="muted">Preparing your message…</small>
-        </div>
         <div id="habitGroups"></div>
       </section>
 
@@ -2305,29 +2299,12 @@
             </form>
           </div>
           <div class="card">
-            <div class="entryHead">
-              <div>
-                <h2 style="margin: 0">AI Life Coach</h2>
-                <p class="muted">
-                  A thoughtful review of your day, not a replacement for professional support.
-                </p>
-              </div>
-              <span class="pill">Gemini</span>
-            </div>
-            <label class="muted small" for="coachTone">What should the coach focus on?</label
-            ><select id="coachTone" style="margin: 7px 0 10px">
-              <option value="balanced">Balanced: kind but honest</option>
-              <option value="kind">Gentle and encouraging</option>
-              <option value="direct">Direct and accountable</option></select
-            ><button class="primary" id="coachBtn">Review my day</button>
-            <div
-              id="coachResult"
-              class="entry"
-              style="display: none; white-space: pre-wrap; line-height: 1.6"
-            ></div>
+            <h2 style="margin-top: 0">Journal tips</h2>
+            <p class="muted">
+              Write in your own words. One line is enough on a hard day.
+            </p>
             <p class="status">
-              The coach receives today's habits, prayer check-in, mood, and recent journal entries
-              only when you request a review.
+              Entries stay in your account and sync to your other devices.
             </p>
           </div>
         </div>
@@ -3064,25 +3041,12 @@
           }
           if (connectionView) setConnection(...connectionView);
           if (recordingView) setRecordingStatus(...recordingView);
-          showWelcomeStatus();
         }
       }
       function setRecordingStatus(key, ...args) {
         recordingView = [key, ...args];
         $('recordStatus').textContent = t(key, ...args);
       }
-      function showWelcomeStatus() {
-        $('welcomeStatus').textContent = t(
-          welcomeView === 'remote'
-            ? 'Daily message'
-            : welcomeView === 'loading'
-              ? 'Preparing your message…'
-              : 'Default message',
-        );
-        if (welcomeView !== 'remote')
-          $('welcomeMessage').textContent = t("Hi there. Let's start with one small step today.");
-      }
-
       let localRevision = 0,
         localPending = false,
         localStorageFailed = false;
@@ -3141,6 +3105,7 @@
         habits: [],
         tracking: {},
         prayers: {},
+        weights: {},
         goals: [
           { id: 1, name: 'Exercise', value: 0, target: 4 },
           { id: 2, name: 'Study', value: 0, target: 5 },
@@ -3209,50 +3174,260 @@
         }
       }
 
-      // ---- Data layer: Firestore, one document per user keyed by the Auth uid ----
-      // Document shape is the shape the app has always used:
-      // habits, tracking, prayers, goals, reviews, journal, settings.
+      // ---- Data layer: Firestore, one profile document plus subcollections ----
+      // users/{uid}                     profile and settings only, plus schemaVersion
+      // users/{uid}/habits/{habitId}    one document per habit
+      // users/{uid}/checkins/{YYYY-MM-DD}  that day's prayers, mood, proud line, weight, habits
+      // users/{uid}/journals/{entryId}  one document per journal entry
+      // users/{uid}/goals/{goalId}      one document per goal
+      // users/{uid}/reviews/{weekId}    one document per weekly review
+      // Date keys are the user's local calendar date, never UTC. Streaks are computed in the
+      // app from these documents and are never stored.
+      const SCHEMA_VERSION = 2;
       let currentUser = null;
+      let lastSavedDocs = null;
+      const SUBCOLLECTIONS = ['habits', 'checkins', 'journals', 'goals'];
 
-      function userDoc() {
+      function userRef() {
         if (!currentUser) throw localizedError('Sign in to sync your data.');
         return fbDb.collection('users').doc(currentUser.uid);
       }
-      // Firestore rejects undefined values; a JSON round trip drops them.
+      function browserTimezone() {
+        try {
+          return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+        } catch (error) {
+          return 'UTC';
+        }
+      }
       function cleanForFirestore(value) {
         return JSON.parse(JSON.stringify(value ?? null));
       }
-      // Same call names the app already used, now backed by Firestore.
-      async function callServer(fn, args = []) {
-        switch (fn) {
-          case 'getAppData': {
-            const snap = await userDoc().get();
-            return { data: snap.exists ? snap.data() : null };
-          }
-          case 'saveAppData': {
-            await userDoc().set(cleanForFirestore(args[0] || {}), { merge: false });
-            return { ok: true };
-          }
-          case 'getJournalEntries': {
-            const snap = await userDoc().get();
-            const journal = snap.exists ? snap.get('journal') : [];
-            return { entries: Array.isArray(journal) ? journal : [] };
-          }
-          case 'saveJournalEntry': {
-            const entry = cleanForFirestore(args[0] || {});
-            return await fbDb.runTransaction(async (transaction) => {
-              const ref = userDoc();
-              const snap = await transaction.get(ref);
-              const journal =
-                snap.exists && Array.isArray(snap.get('journal')) ? snap.get('journal') : [];
-              journal.push(entry);
-              transaction.set(ref, { journal }, { merge: true });
-              return { entry };
-            });
-          }
-          default:
-            throw localizedError('The AI coach is not available in this version.');
+      function mapFromSnapshot(snap) {
+        const out = {};
+        snap.forEach((doc) => {
+          out[doc.id] = doc.data();
+        });
+        return out;
+      }
+
+      // In-memory state -> Firestore documents.
+      function stateToDocs(state) {
+        const habits = {},
+          checkins = {},
+          journals = {},
+          goals = {};
+        (state.habits || []).forEach((h, index) => {
+          habits[h.id] = {
+            name: String(h.name || '').slice(0, 120),
+            category: String(h.category || 'Personal').slice(0, 60),
+            frequency: String(h.frequency || 'Daily').slice(0, 30),
+            unit: String(h.unit || 'Yes/No').slice(0, 30),
+            active: h.active !== false,
+            order: index,
+          };
+        });
+        const dates = new Set([
+          ...Object.keys(state.tracking || {}),
+          ...Object.keys(state.prayers || {}),
+          ...Object.keys(state.reviews || {}),
+          ...Object.keys(state.weights || {}),
+        ]);
+        dates.forEach((date) => {
+          if (!isoDatePattern.test(date)) return;
+          const prayerDay = (state.prayers || {})[date] || {};
+          const habitDay = (state.tracking || {})[date] || {};
+          const review = (state.reviews || {})[date] || {};
+          const doc = { date, prayers: prayerDay, habits: habitDay };
+          if (review.mood) doc.mood = String(review.mood).slice(0, 30);
+          if (review.proud) doc.proud = String(review.proud).slice(0, 1000);
+          const weight = Number((state.weights || {})[date]);
+          if (Number.isFinite(weight) && weight > 0) doc.weight = weight;
+          if (
+            Object.keys(prayerDay).length ||
+            Object.keys(habitDay).length ||
+            doc.mood ||
+            doc.proud ||
+            doc.weight !== undefined
+          )
+            checkins[date] = doc;
+        });
+        (state.journal || []).forEach((entry) => {
+          const id = String(entry.id || '').replace(/[^A-Za-z0-9_-]/g, '');
+          if (!id) return;
+          journals[id] = {
+            title: String(entry.title || '').slice(0, 200),
+            date: String(entry.date || '').slice(0, 10),
+            createdAt: String(entry.createdAt || ''),
+            text: String(entry.text || '').slice(0, 20000),
+            mood: String(entry.mood || '').slice(0, 30),
+          };
+          if (entry.audioUrl) journals[id].audioUrl = String(entry.audioUrl).slice(0, 500);
+        });
+        (state.goals || []).forEach((goal, index) => {
+          goals[String(goal.id)] = {
+            name: String(goal.name || '').slice(0, 120),
+            value: Number(goal.value) || 0,
+            target: Number(goal.target) || 0,
+            order: index,
+          };
+        });
+        const settings = state.settings || {};
+        const profile = {
+          schemaVersion: SCHEMA_VERSION,
+          displayName: String(settings.name || '').slice(0, 120),
+          locale: settings.language === 'en' ? 'en' : 'ar',
+          timezone: String(settings.timezone || browserTimezone()).slice(0, 60),
+          prayerMethod: String(settings.prayerMethod || 'Egyptian').slice(0, 60),
+          theme: ['light', 'dark', 'system'].includes(settings.theme) ? settings.theme : 'system',
+          tone: String(settings.tone || 'balanced').slice(0, 30),
+        };
+        return { profile, habits, checkins, journals, goals };
+      }
+
+      // Firestore documents -> the same in-memory state the interface has always used.
+      function docsToState(profile, docs) {
+        const state = initial();
+        state.habits = Object.entries(docs.habits || {})
+          .sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0))
+          .map(([id, h]) => ({
+            id,
+            name: h.name,
+            category: h.category,
+            frequency: h.frequency,
+            unit: h.unit,
+            active: h.active !== false,
+          }));
+        const tracking = {},
+          prayers = {},
+          reviews = {},
+          weights = {};
+        Object.entries(docs.checkins || {}).forEach(([date, day]) => {
+          if (day.prayers && Object.keys(day.prayers).length) prayers[date] = day.prayers;
+          if (day.habits && Object.keys(day.habits).length) tracking[date] = day.habits;
+          const review = {};
+          if (day.mood) review.mood = day.mood;
+          if (day.proud) review.proud = day.proud;
+          if (Object.keys(review).length) reviews[date] = review;
+          if (typeof day.weight === 'number') weights[date] = day.weight;
+        });
+        state.tracking = tracking;
+        state.prayers = prayers;
+        state.reviews = reviews;
+        state.weights = weights;
+        state.journal = Object.entries(docs.journals || {})
+          .map(([id, e]) => ({ id, ...e }))
+          .sort((a, b) => String(a.createdAt || a.date).localeCompare(String(b.createdAt || b.date)));
+        state.goals = Object.entries(docs.goals || {})
+          .sort((a, b) => (a[1].order ?? 0) - (b[1].order ?? 0))
+          .map(([id, g]) => ({
+            id: /^\d+$/.test(id) ? Number(id) : id,
+            name: g.name,
+            value: g.value,
+            target: g.target,
+          }));
+        state.settings = {
+          ...state.settings,
+          name: profile.displayName || state.settings.name,
+          theme: profile.theme || 'system',
+          language: profile.locale === 'en' ? 'en' : 'ar',
+          timezone: profile.timezone || browserTimezone(),
+          prayerMethod: profile.prayerMethod || 'Egyptian',
+          tone: profile.tone || 'balanced',
+        };
+        return state;
+      }
+
+      async function writeAllDocs(docs) {
+        const ref = userRef();
+        const batch = fbDb.batch();
+        batch.set(ref, cleanForFirestore(docs.profile), { merge: false });
+        SUBCOLLECTIONS.forEach((name) => {
+          Object.entries(docs[name] || {}).forEach(([id, doc]) => {
+            batch.set(ref.collection(name).doc(id), cleanForFirestore(doc));
+          });
+        });
+        await batch.commit();
+        lastSavedDocs = docs;
+      }
+
+      // A v1 document kept everything at the top level of users/{uid}. Convert it in place,
+      // once, on first sign-in after the upgrade. Any beta account converts the same way.
+      async function migrateFromLegacy(legacy) {
+        const state = mergeData({
+          habits: Array.isArray(legacy.habits) ? legacy.habits : [],
+          tracking: legacy.tracking || {},
+          prayers: legacy.prayers || {},
+          goals: legacy.goals || [],
+          reviews: legacy.reviews || {},
+          journal: legacy.journal || [],
+          weights: legacy.weights || {},
+          settings: {
+            ...(legacy.settings || {}),
+            name: legacy.settings?.name || legacy.displayName || 'Omar',
+            timezone: legacy.settings?.timezone || legacy.timezone,
+            prayerMethod: legacy.settings?.prayerMethod || legacy.prayerMethod,
+            tone: legacy.settings?.tone || legacy.tone,
+          },
+        });
+        await writeAllDocs(stateToDocs(state));
+        return state;
+      }
+
+      async function loadUserState() {
+        const ref = userRef();
+        const snap = await ref.get();
+        if (!snap.exists) return { fresh: true };
+        const profile = snap.data() || {};
+        if ((profile.schemaVersion || 0) < SCHEMA_VERSION) {
+          return { state: await migrateFromLegacy(profile), migrated: true };
         }
+        const [habitsSnap, checkinsSnap, journalsSnap, goalsSnap] = await Promise.all([
+          ref.collection('habits').get(),
+          ref.collection('checkins').get(),
+          ref.collection('journals').get(),
+          ref.collection('goals').get(),
+        ]);
+        const docs = {
+          habits: mapFromSnapshot(habitsSnap),
+          checkins: mapFromSnapshot(checkinsSnap),
+          journals: mapFromSnapshot(journalsSnap),
+          goals: mapFromSnapshot(goalsSnap),
+        };
+        const state = docsToState(profile, docs);
+        lastSavedDocs = stateToDocs(state);
+        return { state };
+      }
+
+      // Write only the documents that changed since the last save.
+      async function saveStateDiff() {
+        if (!currentUser) return;
+        const docs = stateToDocs(data);
+        if (!lastSavedDocs) return writeAllDocs(docs);
+        const ref = userRef();
+        const batch = fbDb.batch();
+        let ops = 0;
+        if (JSON.stringify(docs.profile) !== JSON.stringify(lastSavedDocs.profile)) {
+          batch.set(ref, cleanForFirestore(docs.profile), { merge: false });
+          ops++;
+        }
+        SUBCOLLECTIONS.forEach((name) => {
+          const before = lastSavedDocs[name] || {},
+            after = docs[name] || {};
+          Object.keys(after).forEach((id) => {
+            if (JSON.stringify(after[id]) !== JSON.stringify(before[id])) {
+              batch.set(ref.collection(name).doc(id), cleanForFirestore(after[id]));
+              ops++;
+            }
+          });
+          Object.keys(before).forEach((id) => {
+            if (!(id in after)) {
+              batch.delete(ref.collection(name).doc(id));
+              ops++;
+            }
+          });
+        });
+        if (ops) await batch.commit();
+        lastSavedDocs = docs;
       }
 
       function setConnection(key, state, detail) {
@@ -3288,12 +3463,17 @@
         const revision = localRevision;
         setConnection('Loading your data...', 'syncing');
         try {
-          const result = await callServer('getAppData');
+          const loaded = await loadUserState();
           if (revision !== localRevision) {
             setConnection('Sync paused because you made changes.', 'disconnected');
             return false;
           }
-          data = mergeData(result?.data || result);
+          if (loaded.fresh) {
+            setConnection('No data yet', 'connected');
+            showStartGate();
+            return false;
+          }
+          data = loaded.state;
           serverConnected = true;
           if (saveLocal()) clearLocalChanges(revision);
           render();
@@ -3326,7 +3506,7 @@
           const revision = localRevision;
           try {
             setConnection('Saving changes...', 'syncing');
-            await callServer('saveAppData', [data]);
+            await saveStateDiff();
             clearLocalChanges(revision);
             setConnection('All changes saved to your account', 'connected');
           } catch (error) {
@@ -3529,7 +3709,6 @@
           langName(data.settings.name),
         );
         $('headerAvatar').textContent = Array.from(langName(data.settings.name).trim())[0] || '•';
-        $('welcomeTitle').textContent = t('Welcome title', langName(data.settings.name));
         renderToday();
         renderCalendar();
         renderGoals();
@@ -3891,14 +4070,12 @@
 
       async function loadJournal(silent = false) {
         try {
-          const result = await callServer('getJournalEntries');
-          data.journal = Array.isArray(result)
-            ? result
-            : Array.isArray(result?.entries)
-              ? result.entries
-              : [];
-          saveLocal();
-          renderJournal();
+          const loaded = await loadUserState();
+          if (!loaded.fresh && loaded.state) {
+            data.journal = loaded.state.journal;
+            saveLocal();
+            renderJournal();
+          }
           if (!silent) toast(t('Journal refreshed'));
         } catch (error) {
           if (!silent) toast(t('Could not refresh journal: {0}', genericError(error)));
@@ -3911,15 +4088,10 @@
               .reverse()
               .map(
                 (entry) =>
-                  `<article class="entry"><div class="entryHead"><div><b>${esc(entry.title || t('Untitled entry'))}</b><div class="muted small">${esc(isoLabel(entry.date))} · ${esc(t(entry.mood || ''))}</div></div><button class="secondary small" data-coach-entry="${esc(entry.id)}">${esc(t('Ask AI about this'))}</button></div><p dir="auto">${esc(entry.text || '')}</p>${entry.audioUrl ? `<a href="${esc(entry.audioUrl)}" target="_blank" rel="noopener noreferrer">${esc(t('Open voice recording in Google Drive ↗'))}</a>` : ''}</article>`,
+                  `<article class="entry"><div class="entryHead"><div><b>${esc(entry.title || t('Untitled entry'))}</b><div class="muted small">${esc(isoLabel(entry.date))} · ${esc(t(entry.mood || ''))}</div></div></div><p dir="auto">${esc(entry.text || '')}</p>${entry.audioUrl ? `<a href="${esc(entry.audioUrl)}" target="_blank" rel="noopener noreferrer">${esc(t('Open voice recording in Google Drive ↗'))}</a>` : ''}</article>`,
               )
               .join('')
           : `<div class="empty muted">${esc(t('No journal entries yet. Your first entry can start here.'))}</div>`;
-        $('journalEntries')
-          .querySelectorAll('[data-coach-entry]')
-          .forEach((btn) =>
-            btn.addEventListener('click', () => askCoachForEntry(btn.dataset.coachEntry)),
-          );
       }
       function blobToDataUrl(blob) {
         return new Promise((resolve, reject) => {
@@ -3967,13 +4139,9 @@
             mood: $('journalMood').value,
             audio,
           };
-          if (serverConnected) {
-            const saved = await callServer('saveJournalEntry', [entry]);
-            data.journal.push(saved?.entry || { ...entry, audio: null });
-          } else {
-            data.journal.push({ ...entry, audio: null });
-            noteLocalChange();
-          }
+          data.journal.push({ ...entry, audio: null });
+          if (serverConnected) await persist();
+          else noteLocalChange();
           const savedOnDevice = saveLocal();
           if (!serverConnected) {
             setConnection(
@@ -4082,68 +4250,7 @@
         setAudioPreview(file);
         setRecordingStatus('Selected: {0}. Save the entry to upload it.', file.name);
       }
-      function coachContext() {
-        return {
-          date: DAY(),
-          stats: statsFor(DAY()),
-          tracking: data.tracking[DAY()] || {},
-          prayers: data.prayers[DAY()] || {},
-          review: data.reviews[DAY()] || {},
-          recentEntries: data.journal
-            .slice(-5)
-            .map((e) => ({ date: e.date, title: e.title, text: e.text, mood: e.mood })),
-        };
-      }
-      async function askCoachForEntry(id) {
-        const entry = data.journal.find((x) => String(x.id) === String(id));
-        if (!entry) return;
-        showView('journal');
-        $('coachResult').style.display = 'block';
-        $('coachResult').textContent = t('Thinking...');
-        try {
-          $('coachResult').textContent = await callServer('askGemini', [
-            { tone: $('coachTone').value, entry, context: coachContext() },
-          ]);
-        } catch (error) {
-          $('coachResult').textContent = t('AI error: {0}', genericError(error));
-        }
-      }
-      async function reviewDay() {
-        const btn = $('coachBtn');
-        btn.disabled = true;
-        btn.textContent = t('Reviewing...');
-        $('coachResult').style.display = 'block';
-        $('coachResult').textContent = t(
-          'Your coach is reviewing the information you chose to share...',
-        );
-        try {
-          $('coachResult').textContent = await callServer('askGemini', [
-            { tone: $('coachTone').value, context: coachContext() },
-          ]);
-        } catch (error) {
-          $('coachResult').textContent = t('AI error: {0}', genericError(error));
-        } finally {
-          btn.disabled = false;
-          btn.textContent = t('Review my day');
-        }
-      }
-      async function loadWelcomeMessage() {
-        welcomeView = 'loading';
-        showWelcomeStatus();
-        try {
-          const result = await callServer('getDailyWelcome', [coachContext()]);
-          if (result?.message) {
-            $('welcomeMessage').textContent = result.message;
-            welcomeView = 'remote';
-          } else welcomeView = 'default';
-        } catch (error) {
-          welcomeView = 'default';
-          console.warn('Welcome message error:', error);
-        }
-        showWelcomeStatus();
-      }
-
-      // Weekly calculations read the tracker’s dated records. Manually added weights stay separate.
+      // Weekly calculations read the tracker’s dated records.      // Weekly calculations read the tracker’s dated records. Manually added weights stay separate.
       const WEEK_WEIGHT_KEY = 'akpLifeTrackerWeekWeightV1';
       const WEEK_TEXT = {
         tab: ['Week', 'الأسبوع'],
@@ -4258,12 +4365,15 @@
         return /^\d+(?:\.\d{1,2})?$/.test(raw) ? Number(raw) : NaN;
       }
       function readPrivateWeights() {
+        let stored = {};
         try {
           const value = JSON.parse(localStorage.getItem(WEEK_WEIGHT_KEY) || '{}');
-          return value && typeof value === 'object' && !Array.isArray(value) ? value : {};
+          stored = value && typeof value === 'object' && !Array.isArray(value) ? value : {};
         } catch (error) {
-          return {};
+          stored = {};
         }
+        // Weights also live on the day's check-in document, so they follow the account.
+        return { ...stored, ...(data.weights || {}) };
       }
       function weekWeightReadings() {
         const weights = {};
@@ -4473,6 +4583,8 @@
             const weights = readPrivateWeights();
             weights[date] = value;
             localStorage.setItem(WEEK_WEIGHT_KEY, JSON.stringify(weights));
+            data.weights = { ...(data.weights || {}), [date]: value };
+            persist();
             $('weekWeight').value = '';
             renderWeek();
             toast(weekText('weightSaved'));
@@ -4573,7 +4685,6 @@
         $('recordBtn').addEventListener('click', startRecording);
         $('stopBtn').addEventListener('click', stopRecording);
         $('audioUpload').addEventListener('change', uploadAudio);
-        $('coachBtn').addEventListener('click', reviewDay);
         $('themeBtn').addEventListener('click', () => {
           data.settings.theme = isDarkTheme() ? 'light' : 'dark';
           persist();
@@ -4702,12 +4813,14 @@
           storageSuffix = '';
           serverConnected = false;
           data = initial();
+          lastSavedDocs = null;
           $('accountEmail').textContent = '';
           lockApp(true);
           render();
           return;
         }
         storageSuffix = ':' + currentUser.uid;
+        lastSavedDocs = null;
         $('accountEmail').textContent = currentUser.email || currentUser.displayName || '';
         lockApp(false);
         $('startGate').hidden = true;
@@ -4724,18 +4837,18 @@
         }
         setConnection('Loading your data...', 'syncing');
         try {
-          const snap = await fbDb.collection('users').doc(currentUser.uid).get();
-          if (snap.exists) {
-            data = mergeData(snap.data());
-            serverConnected = true;
-            saveLocal();
-            setConnection('Synced with your account', 'connected');
-            render();
-          } else {
+          const loaded = await loadUserState();
+          if (loaded.fresh) {
             serverConnected = true;
             render();
             showStartGate();
+            return;
           }
+          data = loaded.state;
+          serverConnected = true;
+          saveLocal();
+          setConnection('Synced with your account', 'connected');
+          render();
         } catch (error) {
           serverConnected = false;
           setConnection('Could not load your data: {0}', 'disconnected', error);
