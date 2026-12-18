@@ -503,6 +503,86 @@
       .view {
         display: none;
       }
+      /* The settings sheet: a bottom sheet on a phone, a centred card on a desktop. */
+      .sheet {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: grid;
+      }
+      .sheet[hidden] {
+        display: none;
+      }
+      .sheetBackdrop {
+        position: absolute;
+        inset: 0;
+        background: rgb(24 14 4 / 0.42);
+      }
+      .sheetPanel {
+        position: relative;
+        margin: auto auto 0;
+        inline-size: min(620px, 100%);
+        max-block-size: 88dvh;
+        overflow: auto;
+        background: var(--bg);
+        border-start-start-radius: 24px;
+        border-start-end-radius: 24px;
+        padding: 18px 16px calc(18px + env(safe-area-inset-bottom, 0px));
+      }
+      @media (min-width: 900px) {
+        .sheetPanel {
+          margin: auto;
+          border-radius: 24px;
+        }
+      }
+      .sheetHead {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-block-end: 14px;
+      }
+      .sheetHead h2 {
+        margin: 0;
+      }
+      .sheetBody .grid.grid2 {
+        grid-template-columns: 1fr;
+      }
+      button.avatar {
+        border: 0;
+        padding: 0;
+        cursor: pointer;
+      }
+      .navGear {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        inline-size: 100%;
+        margin-block-start: 8px;
+        border: 0;
+        border-radius: 13px;
+        background: transparent;
+        color: var(--muted);
+        padding: 13px;
+        text-align: start;
+        transition: 0.18s;
+      }
+      .navGear:hover {
+        background: var(--tile);
+        color: var(--text);
+      }
+      .navGear.active {
+        background: var(--coral);
+        color: #fff;
+      }
+      .navGear .tab-icon svg {
+        width: 20px;
+        height: 20px;
+      }
+      .navGear .tab-label {
+        font-size: 14px;
+        font-weight: 600;
+      }
       .view.active {
         display: block;
       }
@@ -1203,13 +1283,43 @@
         font-size: clamp(19px, 5.7vw, 32px);
         margin: 0 0 3px;
         text-align: inherit;
-        text-wrap: wrap;
+        /* One line, always: the phrase stays whole and the name takes what is left, so a
+           longer name shortens with an ellipsis instead of stacking the header. */
+        display: flex;
+        align-items: baseline;
+        min-width: 0;
+        max-width: 100%;
+        white-space: nowrap;
+        text-wrap: nowrap;
+      }
+      .header h1 .greetPhrase {
+        flex: 0 0 auto;
+      }
+      .header h1 .greetName {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .header #dateText {
         display: block;
         text-align: inherit;
         margin: 0;
         font-size: 11px;
+        white-space: nowrap;
+      }
+      @media (max-width: 420px) {
+        .header {
+          gap: 10px;
+        }
+        .header .headerText h1 {
+          font-size: 15px;
+        }
+        .headerTools {
+          gap: 4px;
+        }
+        .headerTools .iconbtn {
+          padding: 6px 8px;
+        }
       }
       .headerTools {
         display: grid;
@@ -2230,133 +2340,21 @@
       </div>
       <nav class="nav" aria-label="Main navigation">
         <button class="active" data-view="today">
-          <span class="tab-icon" aria-hidden="true"
-            ><svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path
-                d="M4,10.5 L12,4 L20,10.5 L20,19 L4,19 Z"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linejoin="round"
-              /></svg></span
-          ><span class="tab-label">Today</span>
-        </button>
-        <button id="weekTab" data-view="week">
-          <span class="tab-icon" aria-hidden="true"
-            ><svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <rect
-                x="4"
-                y="6"
-                width="16"
-                height="14"
-                rx="4"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-              />
-              <path
-                d="M8,4 V8 M16,4 V8"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-              /></svg></span
-          ><span class="tab-label">الأسبوع</span>
-        </button>
-        <button data-view="journal">
-          <span class="tab-icon" aria-hidden="true"
-            ><svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path
-                d="M6 4h10a2 2 0 0 1 2 2v13H7a2 2 0 0 1-2-2V6a2 2 0 0 1 1-2zM8 8h7M8 12h5M5 17c0-1 1-2 2-2h11"
-              /></svg></span
-          ><span class="tab-label">Journal</span>
-        </button>
-        <button data-view="calendar">
-          <span class="tab-icon" aria-hidden="true"
-            ><svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <rect x="4" y="5" width="16" height="15" rx="4" />
-              <path d="M8 3v4m8-4v4M4 10h16M8 14h2m4 0h2m-8 3h2" /></svg></span
-          ><span class="tab-label">Calendar</span>
-        </button>
-        <button data-view="goals">
-          <span class="tab-icon" aria-hidden="true"
-            ><svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <circle cx="12" cy="12" r="8" />
-              <circle cx="12" cy="12" r="4" />
-              <path d="M12 12l6-6" /></svg></span
-          ><span class="tab-label">Goals</span>
+          <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4,10.5 L12,4 L20,10.5 L20,19 L4,19 Z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" /></svg></span><span class="tab-label">Today</span>
         </button>
         <button data-view="progress">
-          <span class="tab-icon" aria-hidden="true"
-            ><svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M5 19h14M7 16v-4m5 4V8m5 8V5" /></svg></span
-          ><span class="tab-label">Progress</span>
+          <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19h14M7 16v-4m5 4V8m5 8V5" /></svg></span><span class="tab-label">Progress</span>
         </button>
-        <button data-view="settings">
-          <span class="tab-icon" aria-hidden="true"
-            ><svg
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.8"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M5 6h14M5 12h14M5 18h14" />
-              <circle cx="9" cy="6" r="2" fill="var(--card)" />
-              <circle cx="15" cy="12" r="2" fill="var(--card)" />
-              <circle cx="10" cy="18" r="2" fill="var(--card)" /></svg></span
-          ><span class="tab-label">Settings</span>
+        <button data-view="journal">
+          <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h10a2 2 0 0 1 2 2v13H7a2 2 0 0 1-2-2V6a2 2 0 0 1 1-2zM8 8h7M8 12h5M5 17c0-1 1-2 2-2h11" /></svg></span><span class="tab-label">Journal</span>
+        </button>
+        <button data-view="habits">
+          <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M5 12h14M5 18h14" /><circle cx="9" cy="6" r="2" fill="var(--card)" /><circle cx="15" cy="12" r="2" fill="var(--card)" /><circle cx="10" cy="18" r="2" fill="var(--card)" /></svg></span><span class="tab-label">My habits</span>
         </button>
       </nav>
+      <button class="navGear" id="settingsGear" type="button" aria-haspopup="dialog" aria-controls="settingsSheet">
+        <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2" /><path d="M19.4 15a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1 1.56V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.7 1.7 0 0 0 4.6 15a1.7 1.7 0 0 0-1.56-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.56-1.1 1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.7 1.7 0 0 0 9 4.6a1.7 1.7 0 0 0 1-1.56V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.56 1.7 1.7 0 0 0 1.87-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.7 1.7 0 0 0 19.4 9c.24.6.82 1 1.47 1H21a2 2 0 1 1 0 4h-.1c-.65 0-1.23.4-1.5 1z" /></svg></span><span class="tab-label">Settings</span>
+      </button>
       <div class="sidebarFoot" id="sidebarFoot" aria-hidden="true"></div>
     </aside>
 
@@ -2367,9 +2365,18 @@
           <p id="dateText"></p>
         </div>
         <div class="headerTools">
-          <div class="avatar" id="headerAvatar" aria-hidden="true">ع</div>
+          <button
+            class="avatar"
+            id="headerAvatar"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="settingsSheet"
+            aria-label="Settings"
+            title="Settings"
+          >
+            ع
+          </button>
           <div class="actions">
-            <button class="iconbtn" id="syncBtn" title="Sync">↻ Sync</button>
             <button class="iconbtn" id="themeBtn" title="Toggle theme">☾</button>
           </div>
         </div>
@@ -2513,15 +2520,7 @@
         </div>
       </section>
 
-      <section id="calendar" class="view">
-        <div class="card">
-          <h2>Calendar</h2>
-          <p class="muted">Choose a day to review the habits you completed.</p>
-          <div class="calendar" id="calendarGrid"></div>
-          <div id="dayReview"></div>
-        </div>
-      </section>
-      <section id="goals" class="view">
+      <section id="habits" class="view">
         <div class="card">
           <div class="entryHead">
             <div>
@@ -2532,6 +2531,36 @@
           </div>
         </div>
         <div class="grid grid2 space-before" id="goalsGrid"></div>
+        <div class="card space-before">
+          <div class="entryHead">
+            <div>
+              <h2 style="margin: 0">Habits</h2>
+              <p class="muted">
+                Your own list. Add, rename, reorder, or remove. The day score uses exactly these
+                habits.
+              </p>
+            </div>
+          </div>
+          <div id="habitSettings"></div>
+          <form id="addHabitForm" class="habitAdd">
+            <input id="newHabitName" placeholder="New habit name" aria-label="New habit name" maxlength="120" />
+            <select id="newHabitCat" aria-label="Category"></select>
+            <select id="newHabitFreq" aria-label="Frequency"></select>
+            <select id="newHabitUnit" aria-label="Unit"></select>
+            <button class="primary" type="submit">Add</button>
+          </form>
+          <div class="actions space-before-md">
+            <button class="secondary" id="loadTemplateBtn" type="button">Load the starter template</button>
+          </div>
+        </div>
+      </section>
+      <section id="calendar" class="view">
+        <div class="card">
+          <h2>Calendar</h2>
+          <p class="muted">Choose a day to review the habits you completed.</p>
+          <div class="calendar" id="calendarGrid"></div>
+          <div id="dayReview"></div>
+        </div>
       </section>
       <section id="progress" class="view">
         <div class="grid grid3" id="kpis"></div>
@@ -2551,7 +2580,14 @@
           <div class="status">Bars show each day's completion percentage.</div>
         </div>
       </section>
-      <section id="settings" class="view">
+      <div id="settingsSheet" class="sheet" hidden>
+        <div class="sheetBackdrop" data-close-sheet></div>
+        <div class="sheetPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+          <div class="sheetHead">
+            <h2 id="settingsTitle">Settings</h2>
+            <button class="iconbtn" id="settingsClose" type="button" aria-label="Close">✕</button>
+          </div>
+          <div id="settings" class="sheetBody">
         <div class="grid grid2">
           <div class="card">
             <h2>Preferences</h2>
@@ -2609,7 +2645,8 @@
             <div class="settingsRow"><span>Signed in as</span><b id="accountEmail" dir="ltr"></b></div>
             <div id="connectionStatus" class="settingsRow syncing">Loading your data...</div>
             <div class="actions space-before-md">
-              <button class="secondary" id="syncBtn2">Sync now</button
+              <button class="secondary" id="syncBtn" title="Sync">↻ Sync</button
+              ><button class="secondary" id="syncBtn2">Sync now</button
               ><button class="secondary" id="exportBtn">Export backup</button
               ><label class="secondary" style="cursor: pointer"
                 >Import backup<input
@@ -2631,29 +2668,8 @@
             </div>
           </div>
         </div>
-        <div class="card space-before">
-          <div class="entryHead">
-            <div>
-              <h2 style="margin: 0">Habits</h2>
-              <p class="muted">
-                Your own list. Add, rename, reorder, or remove. The day score uses exactly these
-                habits.
-              </p>
-            </div>
-          </div>
-          <div id="habitSettings"></div>
-          <form id="addHabitForm" class="habitAdd">
-            <input id="newHabitName" placeholder="New habit name" aria-label="New habit name" maxlength="120" />
-            <select id="newHabitCat" aria-label="Category"></select>
-            <select id="newHabitFreq" aria-label="Frequency"></select>
-            <select id="newHabitUnit" aria-label="Unit"></select>
-            <button class="primary" type="submit">Add</button>
-          </form>
-          <div class="actions space-before-md">
-            <button class="secondary" id="loadTemplateBtn" type="button">Load the starter template</button>
-          </div>
-        </div>
-      </section>
+      </div>
+      </div>
       <section id="week" class="view" aria-labelledby="weekTitle">
         <div class="card weekPanel">
           <div class="weekHeader">
@@ -2861,6 +2877,8 @@
         Preferences: 'تفضيلاتك',
         'Your name': 'اسمك',
         Theme: 'المظهر',
+        'My habits': 'عاداتي',
+        Close: 'اقفل',
         System: 'النظام',
         Light: 'فاتح',
         Dark: 'داكن',
@@ -4044,7 +4062,10 @@
           offlineNow ? 'disconnected' : 'syncing',
         );
         toast(t('Your version is saved'));
+        // batch.commit() resolves when the SDK has written into its local queue, which happens
+        // offline too. The queue reaching the server is what makes the line true.
         commit
+          .then(() => flushPendingWrites())
           .then(() => setConnection('All changes saved to your account', 'connected'))
           .catch((error) => {
             if (isOfflineError(error)) {
@@ -4226,7 +4247,10 @@
           } catch (error) {
             commit = Promise.reject(error);
           }
+          // Same rule as the conflict path: the queue has to reach the server before the
+          // status may say the account holds this change.
           commit
+            .then(() => flushPendingWrites())
             .then(() => {
               clearLocalChanges(revision);
               // A held-back document is not saved, so the status must not claim that it is.
@@ -4593,7 +4617,19 @@
               ? 'Good afternoon'
               : 'Good evening',
         );
-        $('greeting').textContent = who ? t('Greeting', period, who) : period;
+        if (who) {
+          // Split the sentence so the phrase never wraps and only the name can shorten.
+          const MARK = String.fromCharCode(1);
+          const parts = t('Greeting', MARK, MARK).split(MARK);
+          $('greeting').innerHTML =
+            '<span class="greetPhrase">' +
+            esc(parts[0] + period + (parts[1] || '')) +
+            '</span><bdi class="greetName">' +
+            esc(who) +
+            '</bdi>';
+        } else {
+          $('greeting').textContent = period;
+        }
         $('headerAvatar').textContent = Array.from(who)[0] || '•';
         renderToday();
         renderCalendar();
@@ -4658,7 +4694,7 @@
           )
           .join('');
         const goAdd = $('goAddHabit');
-        if (goAdd) goAdd.addEventListener('click', () => showView('settings'));
+        if (goAdd) goAdd.addEventListener('click', () => showView('habits'));
         $('habitGroups')
           .querySelectorAll('[data-toggle-habit]')
           .forEach((btn) =>
@@ -5454,8 +5490,7 @@
       }
       function renderWeek() {
         const tab = $('weekTab');
-        if (!tab) return;
-        tab.querySelector('.tab-label').textContent = weekText('tab');
+        if (tab) tab.querySelector('.tab-label').textContent = weekText('tab');
         if (!$('week').classList.contains('active')) return;
         for (const el of $('week').querySelectorAll('[data-week-copy]'))
           el.textContent = weekText(el.dataset.weekCopy);
@@ -5535,7 +5570,7 @@
           viewedWeek = 0;
           renderWeek();
         });
-        $('weekTab').addEventListener('click', renderWeek);
+        if ($('weekTab')) $('weekTab').addEventListener('click', renderWeek);
         $('weekWeightForm').addEventListener('submit', (event) => {
           event.preventDefault();
           const date = $('weekWeightDate').value,
@@ -5559,15 +5594,46 @@
         });
       }
 
+      // Four tabs, and two of them hold more than one screen: progress keeps the week and the
+      // month, so nothing that used to live behind its own tab is dropped.
+      const VIEW_TABS = {
+        today: ['today'],
+        progress: ['progress', 'week', 'calendar'],
+        journal: ['journal'],
+        habits: ['habits'],
+      };
       function showView(id) {
-        document
-          .querySelectorAll('.nav button')
-          .forEach((button) => button.classList.toggle('active', button.dataset.view === id));
+        const shown = VIEW_TABS[id] || VIEW_TABS.today;
+        document.querySelectorAll('.nav button, #settingsGear').forEach((button) => {
+          const on = button.dataset.view === id;
+          button.classList.toggle('active', on);
+          if (on) button.setAttribute('aria-current', 'page');
+          else button.removeAttribute('aria-current');
+        });
         document
           .querySelectorAll('.view')
-          .forEach((view) => view.classList.toggle('active', view.id === id));
+          .forEach((view) => view.classList.toggle('active', shown.includes(view.id)));
         if (id === 'journal' && serverConnected) loadJournal(true).catch(() => {});
+        if (id === 'progress') {
+          renderWeek();
+          renderCalendar();
+          renderProgress();
+        }
         window.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+      function openSettingsSheet() {
+        const sheet = $('settingsSheet');
+        if (!sheet) return;
+        sheet.hidden = false;
+        const close = $('settingsClose');
+        if (close) close.focus();
+      }
+      function closeSettingsSheet() {
+        const sheet = $('settingsSheet');
+        if (!sheet) return;
+        sheet.hidden = true;
+        const back = $('headerAvatar');
+        if (back) back.focus();
       }
       function exportBackup() {
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
@@ -5892,6 +5958,17 @@
               : 'Not connected. Tracker changes are saved on this device.',
             'disconnected',
           );
+        });
+        if ($('headerAvatar')) $('headerAvatar').addEventListener('click', openSettingsSheet);
+        if ($('settingsGear')) $('settingsGear').addEventListener('click', openSettingsSheet);
+        if ($('settingsClose')) $('settingsClose').addEventListener('click', closeSettingsSheet);
+        document
+          .querySelectorAll('[data-close-sheet]')
+          .forEach((el) => el.addEventListener('click', closeSettingsSheet));
+        document.addEventListener('keydown', (event) => {
+          if (event.key !== 'Escape') return;
+          const sheet = $('settingsSheet');
+          if (sheet && !sheet.hidden) closeSettingsSheet();
         });
         $('syncBtn').addEventListener('click', () => syncFromServer(false));
         $('syncBtn2').addEventListener('click', () => syncFromServer(false));
