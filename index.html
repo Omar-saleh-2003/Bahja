@@ -104,7 +104,7 @@
       }
       .habitEditRow {
         display: grid;
-        grid-template-columns: 1.4fr 1fr 1fr 1fr auto;
+        grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr 1.5fr auto;
         gap: 8px;
         align-items: center;
         padding: 8px 0;
@@ -135,14 +135,36 @@
       }
       .habitAdd {
         display: grid;
-        grid-template-columns: 1.6fr 1fr 1fr 1fr auto;
+        grid-template-columns: 1.6fr 1fr 1fr 1fr 1fr 1.6fr auto;
         gap: 8px;
         margin-top: 14px;
+      }
+      .sectionCount {
+        display: inline-block;
+        min-width: 18px;
+        padding: 0 6px;
+        border-radius: 9px;
+        background: var(--line);
+        color: var(--muted);
+        font-size: 11.5px;
+        text-align: center;
+      }
+      .cueText {
+        display: block;
+        margin-top: 2px;
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--muted);
       }
       @media (max-width: 720px) {
         .habitEditRow,
         .habitAdd {
           grid-template-columns: 1fr 1fr;
+        }
+        /* A cue is a sentence, so it gets the whole width instead of half of it. */
+        .habitEditRow [data-cue],
+        .habitAdd #newHabitCue {
+          grid-column: 1 / -1;
         }
         .habitEditActions {
           grid-column: 1 / -1;
@@ -2548,6 +2570,13 @@
             <select id="newHabitCat" aria-label="Category"></select>
             <select id="newHabitFreq" aria-label="Frequency"></select>
             <select id="newHabitUnit" aria-label="Unit"></select>
+            <select id="newHabitWindow" aria-label="When"></select>
+            <input
+              id="newHabitCue"
+              maxlength="60"
+              placeholder="A cue you will notice"
+              aria-label="Cue"
+            />
             <button class="primary" type="submit">Add</button>
           </form>
           <div class="actions space-before-md">
@@ -3137,6 +3166,11 @@
         'Account action': 'إجراء الحساب',
         'Prayer windows': 'نوافذ الصلاة',
         'After Fajr': 'بعد الفجر',
+        'Any time': 'أي وقت',
+        now: 'دلوقتي',
+        When: 'الوقت',
+        Cue: 'الإشارة',
+        'A cue you will notice': 'إشارة تفتكرها بيها',
         'After Dhuhr': 'بعد الضهر',
         'After Maghrib': 'بعد المغرب',
         'Habits finished, last 7 days · 28 days in grey':
@@ -3366,6 +3400,61 @@
         if (loggedOnce('first_log')) return;
         logEvent('first_log', { kind, seconds: Math.round((Date.now() - sessionStart) / 100) / 10 });
       }
+      // ---- Cues: when a habit is meant to happen, and what should set it off ----
+      // The habit document in Firestore has a closed list of fields, and widening it needs a
+      // rules deploy that is deliberately not happening tonight. So a habit's window and its cue
+      // live on this device, next to the tracker, and travel with it. Everything that reads them
+      // goes through cueOf(), so moving them into the habit document later is one function.
+      const CUES_KEY = () => LOCAL_KEY + ':cues';
+      const CUE_WINDOWS = ['fajr', 'dhuhr', 'maghrib', 'any'];
+      const CUE_WINDOW_LABELS = {
+        fajr: 'After Fajr',
+        dhuhr: 'After Dhuhr',
+        maghrib: 'After Maghrib',
+        any: 'Any time',
+      };
+      function readCues() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(CUES_KEY()) || '{}');
+          return parsed && typeof parsed === 'object' ? parsed : {};
+        } catch (error) {
+          return {};
+        }
+      }
+      function cueOf(id) {
+        const stored = readCues()[id] || {};
+        return {
+          window: CUE_WINDOWS.includes(stored.window) ? stored.window : 'any',
+          cue: typeof stored.cue === 'string' ? stored.cue.slice(0, 60) : '',
+        };
+      }
+      function setCue(id, patch) {
+        if (!id) return;
+        try {
+          const all = readCues();
+          const next = { ...cueOf(id), ...patch };
+          next.cue = String(next.cue || '')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 60);
+          if (!CUE_WINDOWS.includes(next.window)) next.window = 'any';
+          if (next.window === 'any' && !next.cue) delete all[id];
+          else all[id] = next;
+          localStorage.setItem(CUES_KEY(), JSON.stringify(all));
+        } catch (error) {
+          console.warn('Could not save the cue', error);
+        }
+      }
+      function forgetCue(id) {
+        try {
+          const all = readCues();
+          delete all[id];
+          localStorage.setItem(CUES_KEY(), JSON.stringify(all));
+        } catch (error) {}
+      }
+      // A habit without a window is filed under "Any time" rather than guessed at.
+      const habitCueWindow = (id) => cueOf(id).window;
+
       const charBucket = (length) =>
         length === 0 ? '0' : length <= 140 ? '1-140' : length <= 500 ? '141-500' : '500+';
 
@@ -4651,21 +4740,32 @@
             : t('Now in the {0} window · nothing logged there yet', windowLabel);
         }
         renderHabitHighlights(s, tr);
+        // The day is ordered by when each habit is meant to happen, not by its category: the
+        // moment is what a cue can attach to, and the category never told anyone when to act.
         const groups = {};
-        s.list.forEach((h) => (groups[h.category] ??= []).push(h));
+        s.list.forEach((h) => (groups[habitCueWindow(h.id)] ??= []).push(h));
+        // The "now" marker only goes on a window that actually contains this moment. Before Fajr
+        // the day has not started, and windowForTime() answers with the first window regardless.
+        const bounds = windowBounds(DAY());
+        const nowAt = new Date();
+        const nowWindow =
+          CUE_WINDOWS.find(
+            (key) => key !== 'any' && bounds[key] && nowAt >= bounds[key].start && nowAt < bounds[key].end,
+          ) || null;
         $('habitGroups').innerHTML = !s.list.length
           ? `<div class="card"><p class="muted">${esc(t('No habits yet. Add your first habit in Settings.'))}</p><button class="primary" id="goAddHabit" type="button">${esc(t('Add a habit'))}</button></div>`
-          : Object.entries(groups)
-          .map(
-            ([cat, list]) =>
-              `<div class="sectionTitle">${esc(isArabic() ? t(cat) : cat.toUpperCase())}</div><div class="card">${list
-                .map((h) => {
-                  const x = tr[h.id] || {};
-                  return `<div class="habit"><button class="check ${x.completed ? 'done' : ''}" data-toggle-habit="${esc(h.id)}" aria-label="${esc(t(h.name))}" aria-pressed="${Boolean(x.completed)}">✓</button><div class="grow" data-open-habit="${esc(h.id)}"><b class="${x.completed ? 'doneText' : ''}">${esc(t(h.name))}</b><small>${esc(t(h.frequency))}${x.value ? ' • ' + esc(num(x.value)) + ' ' + esc(t(h.unit)) : ''}</small></div><span aria-hidden="true">${isArabic() ? '‹' : '›'}</span></div>`;
-                })
-                .join('')}</div>`,
-          )
-          .join('');
+          : CUE_WINDOWS.filter((key) => groups[key])
+              .map(
+                (key) =>
+                  `<div class="sectionTitle${key === nowWindow ? ' isNow' : ''}">${esc(t(CUE_WINDOW_LABELS[key]))}${key === nowWindow ? ' · ' + esc(t('now')) : ''} <span class="sectionCount">${esc(num(groups[key].length))}</span></div><div class="card">${groups[key]
+                    .map((h) => {
+                      const x = tr[h.id] || {};
+                      const cue = cueOf(h.id).cue;
+                      return `<div class="habit"><button class="check ${x.completed ? 'done' : ''}" data-toggle-habit="${esc(h.id)}" aria-label="${esc(t(h.name))}" aria-pressed="${Boolean(x.completed)}">✓</button><div class="grow" data-open-habit="${esc(h.id)}"><b class="${x.completed ? 'doneText' : ''}">${esc(t(h.name))}</b><small>${esc(t(h.frequency))}${x.value ? ' • ' + esc(num(x.value)) + ' ' + esc(t(h.unit)) : ''}</small>${cue ? `<small class="cueText">«${esc(cue)}»</small>` : ''}</div><span aria-hidden="true">${isArabic() ? '‹' : '›'}</span></div>`;
+                    })
+                    .join('')}</div>`,
+              )
+              .join('');
         const goAdd = $('goAddHabit');
         if (goAdd) goAdd.addEventListener('click', () => showView('habits'));
         $('habitGroups')
@@ -4938,6 +5038,31 @@
           active: true,
         }));
       }
+      // Where each starter habit belongs in the day. Nothing here is a cue: a cue has to be the
+      // person's own, or it is just another instruction.
+      const TEMPLATE_WINDOWS = {
+        quran: 'fajr',
+        dhikr: 'fajr',
+        qiyam: 'fajr',
+        plan: 'fajr',
+        work: 'dhuhr',
+        study: 'dhuhr',
+        software: 'dhuhr',
+        jobs: 'dhuhr',
+        exercise: 'dhuhr',
+        english: 'maghrib',
+        video: 'maghrib',
+        linkedin: 'maghrib',
+        reading: 'maghrib',
+        walking: 'maghrib',
+        phone: 'maghrib',
+        friend: 'maghrib',
+        relative: 'maghrib',
+        sleep: 'maghrib',
+        water: 'any',
+        diet: 'any',
+        room: 'any',
+      };
       function habitOptions(list, value) {
         return list
           .map(
@@ -4950,6 +5075,11 @@
         $('newHabitCat').innerHTML = habitOptions(HABIT_CATEGORIES, 'Personal');
         $('newHabitFreq').innerHTML = habitOptions(HABIT_FREQUENCIES, 'Daily');
         $('newHabitUnit').innerHTML = habitOptions(HABIT_UNITS, 'Yes/No');
+        if ($('newHabitWindow'))
+          $('newHabitWindow').innerHTML = CUE_WINDOWS.map(
+            (key) =>
+              `<option value="${key}">${esc(t(CUE_WINDOW_LABELS[key]))}</option>`,
+          ).join('');
       }
       function renderHabitSettings() {
         const box = $('habitSettings');
@@ -4961,7 +5091,7 @@
         box.innerHTML = data.habits
           .map(
             (h, index) =>
-              `<div class="habitEditRow${h.active ? '' : ' paused'}" data-habit-row="${esc(h.id)}"><input value="${esc(h.name)}" maxlength="120" data-name="${esc(h.id)}" aria-label="${esc(t('Habit name'))}"><select data-cat="${esc(h.id)}" aria-label="${esc(t('Category'))}">${habitOptions(HABIT_CATEGORIES, h.category)}</select><select data-freq="${esc(h.id)}" aria-label="${esc(t('Frequency'))}">${habitOptions(HABIT_FREQUENCIES, h.frequency)}</select><select data-unit="${esc(h.id)}" aria-label="${esc(t('Unit'))}">${habitOptions(HABIT_UNITS, h.unit)}</select><div class="habitEditActions"><button type="button" class="secondary small" data-up="${esc(h.id)}" ${index === 0 ? 'disabled' : ''} aria-label="${esc(t('Move up'))}" title="${esc(t('Move up'))}">↑</button><button type="button" class="secondary small" data-down="${esc(h.id)}" ${index === data.habits.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Move down'))}" title="${esc(t('Move down'))}">↓</button><button type="button" class="secondary small" data-pause="${esc(h.id)}" aria-label="${esc(t(h.active ? 'Pause' : 'Resume'))}" title="${esc(t(h.active ? 'Pause' : 'Resume'))}">${h.active ? '⏸' : '▶'}</button><button type="button" class="secondary small" data-del="${esc(h.id)}" aria-label="${esc(t('Remove'))}" title="${esc(t('Remove'))}">✕</button></div></div>`,
+              `<div class="habitEditRow${h.active ? '' : ' paused'}" data-habit-row="${esc(h.id)}"><input value="${esc(h.name)}" maxlength="120" data-name="${esc(h.id)}" aria-label="${esc(t('Habit name'))}"><select data-cat="${esc(h.id)}" aria-label="${esc(t('Category'))}">${habitOptions(HABIT_CATEGORIES, h.category)}</select><select data-freq="${esc(h.id)}" aria-label="${esc(t('Frequency'))}">${habitOptions(HABIT_FREQUENCIES, h.frequency)}</select><select data-unit="${esc(h.id)}" aria-label="${esc(t('Unit'))}">${habitOptions(HABIT_UNITS, h.unit)}</select><select data-window="${esc(h.id)}" aria-label="${esc(t('When'))}">${CUE_WINDOWS.map((key) => `<option value="${key}"${cueOf(h.id).window === key ? ' selected' : ''}>${esc(t(CUE_WINDOW_LABELS[key]))}</option>`).join('')}</select><input value="${esc(cueOf(h.id).cue)}" maxlength="60" placeholder="${esc(t('A cue you will notice'))}" data-cue="${esc(h.id)}" aria-label="${esc(t('Cue'))}"><div class="habitEditActions"><button type="button" class="secondary small" data-up="${esc(h.id)}" ${index === 0 ? 'disabled' : ''} aria-label="${esc(t('Move up'))}" title="${esc(t('Move up'))}">↑</button><button type="button" class="secondary small" data-down="${esc(h.id)}" ${index === data.habits.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Move down'))}" title="${esc(t('Move down'))}">↓</button><button type="button" class="secondary small" data-pause="${esc(h.id)}" aria-label="${esc(t(h.active ? 'Pause' : 'Resume'))}" title="${esc(t(h.active ? 'Pause' : 'Resume'))}">${h.active ? '⏸' : '▶'}</button><button type="button" class="secondary small" data-del="${esc(h.id)}" aria-label="${esc(t('Remove'))}" title="${esc(t('Remove'))}">✕</button></div></div>`,
           )
           .join('');
         box.querySelectorAll('[data-name]').forEach((el) =>
@@ -4975,6 +5105,18 @@
         );
         box.querySelectorAll('[data-unit]').forEach((el) =>
           el.addEventListener('change', () => updateHabit(el.dataset.unit, { unit: el.value })),
+        );
+        box.querySelectorAll('[data-window]').forEach((el) =>
+          el.addEventListener('change', () => {
+            setCue(el.dataset.window, { window: el.value });
+            renderToday();
+          }),
+        );
+        box.querySelectorAll('[data-cue]').forEach((el) =>
+          el.addEventListener('change', () => {
+            setCue(el.dataset.cue, { cue: el.value });
+            renderToday();
+          }),
         );
         box.querySelectorAll('[data-up]').forEach((el) =>
           el.addEventListener('click', () => moveHabit(el.dataset.up, -1)),
@@ -5011,6 +5153,7 @@
       function removeHabit(id) {
         if (!confirm(t('Remove this habit? Its history stays in your log.'))) return;
         data.habits = data.habits.filter((h) => h.id !== id);
+        forgetCue(id);
         persist();
         toast(t('Habit removed'));
       }
@@ -5018,19 +5161,25 @@
         event.preventDefault();
         const name = $('newHabitName').value.trim();
         if (!name) return toast(t('Give the habit a name first.'));
+        const id = 'h_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
         data.habits.push({
-          id: 'h_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+          id,
           name,
           category: $('newHabitCat').value,
           frequency: $('newHabitFreq').value,
           unit: $('newHabitUnit').value,
           active: true,
         });
+        setCue(id, {
+          window: $('newHabitWindow')?.value || 'any',
+          cue: $('newHabitCue')?.value || '',
+        });
         $('newHabitName').value = '';
+        if ($('newHabitCue')) $('newHabitCue').value = '';
         logEvent('habit_created', {
           source: 'form',
           count: data.habits.length,
-          has_cue: Boolean(data.habits[data.habits.length - 1]?.cue),
+          has_cue: Boolean(cueOf(id).cue),
         });
         persist();
         toast(t('Habit added'));
@@ -5040,10 +5189,11 @@
         const added = templateHabits().filter((h) => !have.has(h.id));
         if (!added.length) return toast(t('The starter habits are already in your list.'));
         data.habits = [...data.habits, ...added];
+        added.forEach((habit) => setCue(habit.id, { window: TEMPLATE_WINDOWS[habit.id] || 'any' }));
         logEvent('habit_created', {
           source: 'template',
           count: added.length,
-          has_cue: added.every((habit) => Boolean(habit.cue)),
+          has_cue: added.every((habit) => Boolean(cueOf(habit.id).cue)),
         });
         persist();
         toast(t('Starter template loaded'));
@@ -6139,6 +6289,12 @@
         const startName = ($('startNameInput')?.value || '').trim();
         const startMode = $('startPrayerMode')?.value || 'five';
         data = mergeData({ ...initial(), habits: useTemplate ? templateHabits() : [] });
+        // The starter habits arrive with the window they belong to, the same as loading the
+        // template later does. Without this the whole first day sits under "Any time".
+        if (useTemplate)
+          templateHabits().forEach((habit) =>
+            setCue(habit.id, { window: TEMPLATE_WINDOWS[habit.id] || 'any' }),
+          );
         data.settings.name = startName;
         data.settings.prayerMode = ['five', 'day', 'none'].includes(startMode) ? startMode : 'five';
         proudDirty = false;
