@@ -2237,6 +2237,15 @@
         style="display: none; margin: 0 0 14px"
       ></p>
       <div
+        id="updateBar"
+        role="status"
+        class="settingsRow"
+        style="display: none; margin: 0 0 14px; gap: 8px; flex-wrap: wrap; align-items: center"
+      >
+        <span id="updateText"></span>
+        <button type="button" class="secondary small" id="updateReload"></button>
+      </div>
+      <div
         id="syncConflict"
         role="alert"
         class="settingsRow disconnected"
@@ -5096,8 +5105,45 @@
     </script>
     <script>
       if ('serviceWorker' in navigator) {
+        // A new shell takes over as soon as it installs (skipWaiting + clients.claim), but this
+        // page keeps running the old code until it reloads, so say so instead of leaving a
+        // silently stale screen open.
+        var hadController = !!navigator.serviceWorker.controller;
+        var showUpdateBar = function () {
+          var bar = document.getElementById('updateBar');
+          if (!bar || bar.style.display === 'flex') return;
+          var ar = document.documentElement.lang !== 'en';
+          document.getElementById('updateText').textContent = ar
+            ? 'فيه نسخة جديدة جاهزة.'
+            : 'A new version is ready.';
+          var btn = document.getElementById('updateReload');
+          btn.textContent = ar ? 'حدّث الصفحة' : 'Reload';
+          btn.onclick = function () {
+            location.reload();
+          };
+          bar.style.display = 'flex';
+        };
+        var onUpdate = function () {
+          if (hadController) showUpdateBar();
+        };
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('sw.js').catch(function () {});
+          navigator.serviceWorker
+            .register('sw.js')
+            .then(function (reg) {
+              if (reg.waiting) onUpdate();
+              reg.addEventListener('updatefound', function () {
+                var worker = reg.installing;
+                if (!worker) return;
+                worker.addEventListener('statechange', function () {
+                  if (worker.state === 'installed') onUpdate();
+                });
+              });
+            })
+            .catch(function () {});
+        });
+        navigator.serviceWorker.addEventListener('controllerchange', onUpdate);
+        navigator.serviceWorker.addEventListener('message', function (event) {
+          if (event.data && event.data.type === 'akp-shell-updated') onUpdate();
         });
       }
     </script>
