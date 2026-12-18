@@ -2583,27 +2583,20 @@
               in your Google account after setup.
             </p>
             <form id="journalForm" class="form">
+              <p class="journalPrompt" id="journalPrompt"></p>
               <label
-                >Title<input
-                  id="journalTitle"
-                  maxlength="160"
-                  placeholder="What is on your mind?" /></label
-              ><label
                 >Entry<textarea
                   id="journalText"
-                  placeholder="Write your thoughts, what happened today, what you learned..."
+                  rows="5"
+                  placeholder="Write whatever comes. One line is an entry."
                 ></textarea></label
-              ><label
-                >How are you feeling?<select id="journalMood">
-                  <option>Okay</option>
-                  <option>Happy</option>
-                  <option>Grateful</option>
-                  <option>Stressed</option>
-                  <option>Sad</option>
-                  <option>Angry</option>
-                  <option>Motivated</option>
-                </select></label
               >
+              <div class="journalMoodRow">
+                <span class="muted small">How was the day?</span>
+                <div class="moods journalMoods" id="journalMoods" role="group" aria-label="How was the day?"></div>
+                <input type="hidden" id="journalMood" value="" />
+              </div>
+              <input id="journalTitle" type="hidden" value="" />
               <div>
                 <label>Voice recording</label>
                 <div class="actions" style="margin-top: 7px">
@@ -3280,6 +3273,30 @@
         'After Fajr': 'بعد الفجر',
         'Any time': 'أي وقت',
         'No cue': 'من غير إشارة',
+        'Write whatever comes. One line is an entry.':
+          'اكتب اللي يطلع. سطر واحد يعتبر يومية.',
+        'Journal tips': 'حاجات تساعد في اليوميات',
+        'Write in your own words. One line is enough on a hard day.':
+          'اكتب بكلامك. سطر واحد كفاية في يوم صعب.',
+        'Entries stay in your account and sync to your other devices.':
+          'اليوميات بتتحفظ في حسابك وبتتنقل على أجهزتك التانية.',
+        'How was the day?': 'اليوم كان عامل إيه؟',
+        'What is one thing today gave you?': 'إيه الحاجة الواحدة اللي النهارده ادّاها لك؟',
+        'What did you do today that you would repeat?': 'إيه اللي عملته النهارده ونفسك تعمله تاني؟',
+        'What was hard, and what made it hard?': 'إيه اللي كان صعب، وإيه اللي خلّاه صعب؟',
+        'Who did you talk to today, and how did it leave you?':
+          'كلّمت مين النهارده، وساب فيك إيه؟',
+        'What did you learn today that you did not know yesterday?':
+          'اتعلمت النهارده إيه ما كنتش عارفه إمبارح؟',
+        'What would you tell yourself this morning?': 'لو رجعت للصبح، هتقول لنفسك إيه؟',
+        'What are you carrying into tomorrow?': 'شايل إيه معاك لبكرة؟',
+        Great: 'ممتاز',
+        Good: 'كويس',
+        Okay: 'عادي',
+        Hard: 'صعب',
+        'day streak': 'يوم متتابع',
+        'day in a row': 'يوم متتابع',
+        'days in a row': 'أيام متتابعة',
         'day streak': 'يوم متتابع',
         best: 'أطول سلسلة',
         'Skip today': 'تخطّي النهارده',
@@ -4919,7 +4936,9 @@
         if (!row) return;
         const now = streakRun(DAY());
         $('streakNow').textContent = num(now);
-        $('streakNowLabel').textContent = t(now === 1 ? 'day streak' : 'day streak');
+        $('streakNowLabel').textContent = t(
+          now === 1 ? 'day in a row' : now >= 3 && now <= 10 ? 'days in a row' : 'day streak',
+        );
         $('streakBest').textContent = num(bestStreak());
         $('streakBestLabel').textContent = t('best');
         const skipped = daySkipped(DAY());
@@ -5597,7 +5616,44 @@
           throw error;
         }
       }
+      // One question, chosen by the day, so the page never opens blank. It is a closing ritual,
+      // not a second inbox: no title to invent, no mood list to scroll.
+      const JOURNAL_PROMPTS = [
+        'What is one thing today gave you?',
+        'What did you do today that you would repeat?',
+        'What was hard, and what made it hard?',
+        'Who did you talk to today, and how did it leave you?',
+        'What did you learn today that you did not know yesterday?',
+        'What would you tell yourself this morning?',
+        'What are you carrying into tomorrow?',
+      ];
+      const journalMoodChoices = ['Great', 'Good', 'Okay', 'Hard'];
+      function journalPromptToday() {
+        const seed = Number(DAY().replace(/-/g, '')) || 0;
+        return JOURNAL_PROMPTS[seed % JOURNAL_PROMPTS.length];
+      }
+      function renderJournalMoods() {
+        const box = $('journalMoods');
+        if (!box) return;
+        const value = $('journalMood').value;
+        box.innerHTML = journalMoodChoices
+          .map((key, index) => {
+            const on = key === value;
+            return `<button type="button" class="${on ? 'on' : ''}" data-journal-mood="${esc(key)}" aria-pressed="${on}" aria-label="${esc(t(key))}">${BAHJA_ART.faces[index][on ? 1 : 0]}<span>${esc(t(key))}</span></button>`;
+          })
+          .join('');
+        box.querySelectorAll('[data-journal-mood]').forEach((button) =>
+          button.addEventListener('click', () => {
+            const picked = button.dataset.journalMood;
+            $('journalMood').value = $('journalMood').value === picked ? '' : picked;
+            renderJournalMoods();
+          }),
+        );
+      }
       function renderJournal() {
+        const prompt = $('journalPrompt');
+        if (prompt) prompt.textContent = t(journalPromptToday());
+        renderJournalMoods();
         $('journalEntries').innerHTML = data.journal.length
           ? [...data.journal]
               .reverse()
@@ -7392,6 +7448,27 @@
         </div>
       </div>
     </div>
+  <style id="journal-ritual">
+    .journalPrompt {
+      font-size: 17px;
+      font-weight: 700;
+      line-height: 1.5;
+      margin: 0 0 4px;
+      color: var(--text);
+    }
+    .journalMoodRow {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .journalMoods {
+      grid-template-columns: repeat(4, 1fr);
+      margin: 0;
+    }
+    .journalMoods button {
+      min-height: 44px;
+    }
+  </style>
   <style id="streak">
     .streakRow {
       display: flex;
