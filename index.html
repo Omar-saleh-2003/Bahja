@@ -2689,6 +2689,10 @@
           <button type="button" data-level="month" aria-pressed="false">Month</button>
           <button type="button" data-level="habit" aria-pressed="false">One habit</button>
         </div>
+        <div class="card emptyAction" id="progressEmpty" hidden>
+          <p class="muted">Nothing logged yet. One tick today is enough for this page to mean something.</p>
+          <button type="button" class="primary" id="progressEmptyGo">Go to today</button>
+        </div>
         <div id="levelBody"></div>
         <section id="calendar" hidden>
           <div class="card">
@@ -3276,6 +3280,9 @@
         'After Fajr': 'بعد الفجر',
         'Any time': 'أي وقت',
         'No cue': 'من غير إشارة',
+        'Nothing logged yet. One tick today is enough for this page to mean something.':
+          'لسه مفيش حاجة متسجلة. علامة واحدة النهارده كفاية عشان الصفحة دي يبقى لها معنى.',
+        'Go to today': 'روح للنهارده',
         'Write whatever comes. One line is an entry.':
           'اكتب اللي يطلع. سطر واحد يعتبر يومية.',
         'Journal tips': 'حاجات تساعد في اليوميات',
@@ -5347,6 +5354,11 @@
       }
       function renderProgress() {
         renderLevelBody();
+        const empty = $('progressEmpty');
+        if (empty) {
+          const anything = Object.keys(data.tracking || {}).length > 0;
+          empty.hidden = anything || !data.habits.length;
+        }
         const p = statsFor(DAY()).pct,
           dates = Array.from({ length: 7 }, (_, i) => {
             const d = new Date();
@@ -6675,6 +6687,8 @@
         $('syncBtn').addEventListener('click', () => syncFromServer(false));
         $('syncBtn2').addEventListener('click', () => syncFromServer(false));
         if ($('skipDayBtn')) $('skipDayBtn').addEventListener('click', toggleSkipDay);
+        if ($('progressEmptyGo'))
+          $('progressEmptyGo').addEventListener('click', () => showView('today'));
         document.querySelectorAll('#progress [data-level]').forEach((button) =>
           button.addEventListener('click', () => setProgressLevel(button.dataset.level)),
         );
@@ -7454,6 +7468,63 @@
         </div>
       </div>
     </div>
+  <style id="visual-pass-2">
+    /* 1. The three week numbers were sitting in full-size cards with one line of text inside.
+       They read as three empty boxes. */
+    .kpi {
+      padding: 14px 16px;
+    }
+    .kpi h2 {
+      font-size: 22px;
+      margin: 4px 0 6px;
+    }
+    .kpi p {
+      font-size: 13px;
+    }
+    /* 2. On a wide screen the day should not open with a hole under it. */
+    @media (min-width: 900px) {
+      #today .prayerHero {
+        min-height: 200px;
+      }
+      #today .habitSpotlight,
+      #today .moodPanel,
+      #today .hero.completeFilter {
+        min-height: 0;
+      }
+    }
+    /* 3. The streak line fits on one row on a small phone instead of pushing the button down. */
+    .streakRow {
+      flex-wrap: nowrap;
+      gap: 10px;
+      padding: 8px 12px;
+    }
+    .streakRow .secondary {
+      padding: 8px 12px;
+      font-size: 12.5px;
+      white-space: nowrap;
+    }
+    @media (max-width: 359px) {
+      .streakRow {
+        flex-wrap: wrap;
+      }
+    }
+    /* 5. The settings sheet was 620px wide on a 1280 screen for a column of fields. */
+    @media (min-width: 900px) {
+      .sheetPanel {
+        inline-size: min(520px, 100%);
+      }
+    }
+    /* 4. An empty screen says one thing and offers one thing. */
+    .emptyAction {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 10px;
+    }
+    .emptyAction p {
+      margin: 0;
+    }
+  </style>
   <style id="journal-ritual">
     .journalPrompt {
       font-size: 17px;
