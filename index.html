@@ -3823,7 +3823,9 @@
             setConnection('Saving changes...', 'syncing');
             await saveStateDiff();
             clearLocalChanges(revision);
-            setConnection('All changes saved to your account', 'connected');
+            // A held-back document is not saved, so the status must not claim that it is.
+            if (pendingConflicts.size) setConnection('Waiting for your choice', 'disconnected');
+            else setConnection('All changes saved to your account', 'connected');
           } catch (error) {
             serverConnected = false;
             setConnection(
