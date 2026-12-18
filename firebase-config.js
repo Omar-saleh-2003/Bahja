@@ -18,4 +18,19 @@ window.FIREBASE_CONFIG = {
   firebase.initializeApp(window.FIREBASE_CONFIG);
   window.fbAuth = firebase.auth();
   window.fbDb = firebase.firestore();
+
+  // كاش محلي دائم لـ Firestore: بيخلي التطبيق يعرض بيانات المستخدم
+  // وهو مش متصل بالشبكة. لازم يتنادى قبل أي قراءة أو كتابة.
+  if (window.fbDb && window.fbDb.enablePersistence) {
+    window.fbDb
+      .enablePersistence({ synchronizeTabs: true })
+      .then(function () {
+        window.fbPersistence = 'enabled';
+      })
+      .catch(function (error) {
+        // متصفح قديم، أو تبويب تاني فاتح بالفعل: نكمل بالكاش في الذاكرة.
+        window.fbPersistence = 'unavailable';
+        console.warn('Firestore offline cache is unavailable:', error && error.code);
+      });
+  }
 })();
