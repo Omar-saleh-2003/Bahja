@@ -6829,6 +6829,23 @@
       // What the setup produced, held in memory until an account exists. Carrying it through
       // localStorage alone lost the cues when the two keys fell out of step.
       let pendingSetup = null;
+      const PENDING_SETUP_KEY = LOCAL_KEY + ':pendingSetup';
+      function savePendingSetup(value) {
+        pendingSetup = value;
+        try {
+          if (value) localStorage.setItem(PENDING_SETUP_KEY, JSON.stringify(value));
+          else localStorage.removeItem(PENDING_SETUP_KEY);
+        } catch (error) {}
+      }
+      function readPendingSetup() {
+        if (pendingSetup) return pendingSetup;
+        try {
+          const raw = localStorage.getItem(PENDING_SETUP_KEY);
+          return raw ? JSON.parse(raw) : null;
+        } catch (error) {
+          return null;
+        }
+      }
       const ONBOARD_KEY = () => LOCAL_KEY + ':onboarded';
       const onboarded = () => {
         try {
@@ -6974,7 +6991,7 @@
         // into the account at sign-in, which is the next screen.
         markOnboarded();
         saveLocal();
-        pendingSetup = { state: JSON.parse(JSON.stringify(data)), cues: readCues() };
+        savePendingSetup({ state: JSON.parse(JSON.stringify(data)), cues: readCues() });
         showAccountAfterValue();
       }
       // The account ask comes after the person has already got something worth keeping.
@@ -7081,17 +7098,19 @@
         lockApp(false);
         $('startGate').hidden = true;
         const hadLocal = loadLocal();
-        if (!hadLocal && pendingSetup) {
+        const carried = hadLocal ? null : readPendingSetup();
+        if (!hadLocal && carried) {
           // The setup ran before this account existed. Its habits, its first tick and its cues
           // belong to this person, so they move in rather than being thrown away.
-          data = mergeData(pendingSetup.state);
+          data = mergeData(carried.state);
           try {
             localStorage.setItem(stateKey(), JSON.stringify(data));
-            localStorage.setItem(CUES_KEY(), JSON.stringify(pendingSetup.cues || {}));
+            localStorage.setItem(CUES_KEY(), JSON.stringify(carried.cues || {}));
           } catch (error) {}
           noteLocalChange();
         }
-        if (!hadLocal && pendingSetup) clearOnboarded();
+        if (!hadLocal && carried) clearOnboarded();
+        if (carried) savePendingSetup(null);
         pendingSetup = null;
         loadConflicts();
         try {
