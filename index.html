@@ -2228,7 +2228,7 @@
               <summary>Daily Check-in</summary>
               <p id="checkSummary" class="muted"></p>
               <label class="muted small" for="proudInput">One thing I'm proud of</label>
-              <input id="proudInput" placeholder="Even a small win counts..." />
+              <input id="proudInput" placeholder="Even a small win counts..." maxlength="1000" />
               <button class="primary space-before-md" id="saveProudBtn">Save check-in</button>
             </details>
           </div>
@@ -2363,7 +2363,7 @@
           <div class="card">
             <h2>Preferences</h2>
             <div class="form">
-              <label>Your name<input id="nameInput" /></label
+              <label>Your name<input id="nameInput" maxlength="120" /></label
               ><label
                 >Theme<select id="themeSelect">
                   <option value="system">System</option>
@@ -2437,7 +2437,7 @@
           </div>
           <div id="habitSettings"></div>
           <form id="addHabitForm" class="habitAdd">
-            <input id="newHabitName" placeholder="New habit name" aria-label="New habit name" />
+            <input id="newHabitName" placeholder="New habit name" aria-label="New habit name" maxlength="120" />
             <select id="newHabitCat" aria-label="Category"></select>
             <select id="newHabitFreq" aria-label="Frequency"></select>
             <select id="newHabitUnit" aria-label="Unit"></select>
@@ -3914,7 +3914,7 @@
         if (!name?.trim()) return;
         const target = Number(decimal(prompt(t('Target count?'), 5)));
         if (!Number.isFinite(target) || target < 1) return toast(t('Enter a valid target.'));
-        data.goals.push({ id: Date.now(), name: name.trim(), value: 0, target });
+        data.goals.push({ id: Date.now(), name: name.trim().slice(0, 120), value: 0, target });
         persist();
       }
       function editGoal(id) {
@@ -3924,7 +3924,7 @@
         if (!name?.trim()) return;
         const target = Number(decimal(prompt(t('Target'), g.target)));
         if (!Number.isFinite(target) || target < 1) return toast(t('Enter a valid target.'));
-        if (name.trim() !== t(g.name)) g.name = name.trim();
+        if (name.trim() !== t(g.name)) g.name = name.trim().slice(0, 120);
         g.target = target;
         g.value = Math.min(Number(g.value) || 0, target);
         persist();
@@ -4025,7 +4025,7 @@
         box.innerHTML = data.habits
           .map(
             (h, index) =>
-              `<div class="habitEditRow${h.active ? '' : ' paused'}" data-habit-row="${esc(h.id)}"><input value="${esc(h.name)}" data-name="${esc(h.id)}" aria-label="${esc(t('Habit name'))}"><select data-cat="${esc(h.id)}" aria-label="${esc(t('Category'))}">${habitOptions(HABIT_CATEGORIES, h.category)}</select><select data-freq="${esc(h.id)}" aria-label="${esc(t('Frequency'))}">${habitOptions(HABIT_FREQUENCIES, h.frequency)}</select><select data-unit="${esc(h.id)}" aria-label="${esc(t('Unit'))}">${habitOptions(HABIT_UNITS, h.unit)}</select><div class="habitEditActions"><button type="button" class="secondary small" data-up="${esc(h.id)}" ${index === 0 ? 'disabled' : ''} aria-label="${esc(t('Move up'))}" title="${esc(t('Move up'))}">↑</button><button type="button" class="secondary small" data-down="${esc(h.id)}" ${index === data.habits.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Move down'))}" title="${esc(t('Move down'))}">↓</button><button type="button" class="secondary small" data-pause="${esc(h.id)}" aria-label="${esc(t(h.active ? 'Pause' : 'Resume'))}" title="${esc(t(h.active ? 'Pause' : 'Resume'))}">${h.active ? '⏸' : '▶'}</button><button type="button" class="secondary small" data-del="${esc(h.id)}" aria-label="${esc(t('Remove'))}" title="${esc(t('Remove'))}">✕</button></div></div>`,
+              `<div class="habitEditRow${h.active ? '' : ' paused'}" data-habit-row="${esc(h.id)}"><input value="${esc(h.name)}" maxlength="120" data-name="${esc(h.id)}" aria-label="${esc(t('Habit name'))}"><select data-cat="${esc(h.id)}" aria-label="${esc(t('Category'))}">${habitOptions(HABIT_CATEGORIES, h.category)}</select><select data-freq="${esc(h.id)}" aria-label="${esc(t('Frequency'))}">${habitOptions(HABIT_FREQUENCIES, h.frequency)}</select><select data-unit="${esc(h.id)}" aria-label="${esc(t('Unit'))}">${habitOptions(HABIT_UNITS, h.unit)}</select><div class="habitEditActions"><button type="button" class="secondary small" data-up="${esc(h.id)}" ${index === 0 ? 'disabled' : ''} aria-label="${esc(t('Move up'))}" title="${esc(t('Move up'))}">↑</button><button type="button" class="secondary small" data-down="${esc(h.id)}" ${index === data.habits.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Move down'))}" title="${esc(t('Move down'))}">↓</button><button type="button" class="secondary small" data-pause="${esc(h.id)}" aria-label="${esc(t(h.active ? 'Pause' : 'Resume'))}" title="${esc(t(h.active ? 'Pause' : 'Resume'))}">${h.active ? '⏸' : '▶'}</button><button type="button" class="secondary small" data-del="${esc(h.id)}" aria-label="${esc(t('Remove'))}" title="${esc(t('Remove'))}">✕</button></div></div>`,
           )
           .join('');
         box.querySelectorAll('[data-name]').forEach((el) =>
