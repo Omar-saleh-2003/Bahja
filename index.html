@@ -2771,6 +2771,7 @@
             <bdi class="weekChartNumber" id="weekCurrentWeight"></bdi>
           </div>
           <div id="weekWeightGraph"></div>
+          <p class="weekMuted" id="weekWeightWaiting" hidden></p>
           <details class="weekWeightEntry">
             <summary data-week-copy="weightAdd"></summary>
             <form class="weekForm" id="weekWeightForm">
@@ -3274,6 +3275,8 @@
         'After Fajr': 'بعد الفجر',
         'Any time': 'أي وقت',
         'No cue': 'من غير إشارة',
+        'Needs {0} readings to show a line. You have {1}.':
+          'محتاج {0} قراءات عشان يبان خط. عندك {1}.',
         Week: 'الأسبوع',
         Month: 'الشهر',
         'One habit': 'عادة واحدة',
@@ -5823,6 +5826,7 @@
         // Weights also live on the day's check-in document, so they follow the account.
         return { ...stored, ...(data.weights || {}) };
       }
+      const WEIGHT_MIN_READINGS = 3;
       function weekWeightReadings() {
         const weights = {};
         const aliases =
@@ -6002,9 +6006,27 @@
           $(id).textContent = item ? t(item.h.name) : weekText('noRanking');
           $(id + 'Count').textContent = item ? `${num(item.count)}/${num(habitDays.length)}` : '';
         }
-        $('weekWeightGraph').innerHTML = chartWeight(points);
-        const last = points.filter((p) => p.date).at(-1);
-        $('weekCurrentWeight').textContent = last ? weekText('kg', weekAmount(last.weight)) : '';
+        // One reading is not a trend, and a single number with no line under it invites a
+        // conclusion the data cannot carry. Below three readings the card asks for them instead.
+        const readings = points.filter((p) => p.date);
+        const enough = readings.length >= WEIGHT_MIN_READINGS;
+        const graph = $('weekWeightGraph');
+        if (graph) {
+          graph.hidden = !enough;
+          graph.innerHTML = enough ? chartWeight(points) : '';
+        }
+        const last = readings.at(-1);
+        $('weekCurrentWeight').textContent =
+          enough && last ? weekText('kg', weekAmount(last.weight)) : '';
+        const note = $('weekWeightWaiting');
+        if (note) {
+          note.hidden = enough;
+          note.textContent = t(
+            'Needs {0} readings to show a line. You have {1}.',
+            num(WEIGHT_MIN_READINGS),
+            num(readings.length),
+          );
+        }
       }
       function initWeek() {
         $('weekPrev').addEventListener('click', () => {
