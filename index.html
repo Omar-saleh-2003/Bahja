@@ -5628,9 +5628,15 @@
           data = loaded.state;
           serverConnected = true;
           proudDirty = false;
+          // A Google account already carries the person's name, so the app greets them with it
+          // instead of asking again. Only when the account has none is the setup name used.
+          if (!data.settings.name && currentUser && currentUser.displayName) {
+            data.settings.name = String(currentUser.displayName).trim().slice(0, 120);
+          }
           saveLocal();
           setConnection('Synced with your account', 'connected');
           render();
+          if (data.settings.name && !loaded.state.settings.name) persist();
         } catch (error) {
           serverConnected = false;
           setConnection('Could not load your data: {0}', 'disconnected', error);
