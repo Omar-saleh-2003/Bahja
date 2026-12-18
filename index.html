@@ -2837,6 +2837,8 @@
         'a goal': 'هدف',
         'a journal entry': 'يومية',
         'a day': 'يوم',
+        'the stored copy could not be read':
+          'ماقدرناش نقرا النسخة المحفوظة',
         ' and ': ' و',
         'Keep my version': 'احتفظ بنسختي',
         'Waiting for your choice': 'مستني اختيارك',
@@ -3538,7 +3540,10 @@
             const stored = snap.exists ? snap.data() : null;
             if (JSON.stringify(stored) !== JSON.stringify(known)) conflicts.set(name + '/' + id, stored);
           } catch (error) {
-            // A read we cannot make is not a reason to hold the save back.
+            // The stored copy could not be read, so we cannot tell whether it changed. Hold
+            // the write instead of overwriting a copy that may be newer: the user can retry,
+            // or choose their own version, but nothing is lost by guessing.
+            conflicts.set(name + '/' + id, undefined);
           }
         }
         const batch = fbDb.batch();
@@ -3590,6 +3595,8 @@
         const bar = $('syncConflict');
         if (!bar) return;
         const labels = [...new Set([...pendingConflicts.keys()].map(conflictLabel))];
+        if ([...pendingConflicts.values()].some((stored) => stored === undefined))
+          labels.push(t('the stored copy could not be read'));
         $('syncConflictText').textContent =
           t('Changed on another device: {0}. Your edit is still here.', labels.join(t(' and '))) + ' ';
         $('conflictKeepLocal').textContent = t('Keep my version');
