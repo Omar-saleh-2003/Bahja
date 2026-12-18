@@ -2830,6 +2830,14 @@
         'Continue?': 'تحب تكمّل؟',
         'This day was changed on another device: {0}. Your edit is still here.':
           'اليوم ده اتغيّر على جهاز تاني: {0}. تعديلك لسه موجود.',
+        'Changed on another device: {0}. Your edit is still here.':
+          'اتغيّر على جهاز تاني: {0}. تعديلك لسه موجود.',
+        'your settings': 'إعداداتك',
+        'a habit': 'عادة',
+        'a goal': 'هدف',
+        'a journal entry': 'يومية',
+        'a day': 'يوم',
+        ' and ': ' و',
         'Keep my version': 'احتفظ بنسختي',
         'Waiting for your choice': 'مستني اختيارك',
         'Load the other version': 'هات نسخة الجهاز التاني',
@@ -3503,27 +3511,42 @@
         const docs = stateToDocs(data);
         if (!lastSavedDocs) return writeAllDocs(docs);
         const ref = userRef();
-        // A day is one document, so two devices writing the same day would otherwise
-        // overwrite each other silently. Read the stored copy first: if it is not the copy
-        // this device last saw, the day changed elsewhere and the user decides.
+        // Every collection keeps one document per record, so two devices writing the same
+        // record would overwrite each other silently. Read the stored copy of every document
+        // that changed here: if it is not the copy this device last saw, it changed elsewhere
+        // and the user decides.
         const conflicts = new Map();
-        const knownDays = lastSavedDocs.checkins || {};
-        for (const date of Object.keys(docs.checkins || {})) {
-          if (JSON.stringify(docs.checkins[date]) === JSON.stringify(knownDays[date])) continue;
+        const docOf = (state, name, id) =>
+          name === 'profile' ? state.profile : (state[name] || {})[id] || null;
+        const tracked = [{ name: 'profile', id: 'profile' }];
+        SUBCOLLECTIONS.forEach((name) => {
+          const ids = new Set([
+            ...Object.keys(docs[name] || {}),
+            ...Object.keys((lastSavedDocs && lastSavedDocs[name]) || {}),
+          ]);
+          ids.forEach((id) => tracked.push({ name, id }));
+        });
+        for (const { name, id } of tracked) {
+          const after = docOf(docs, name, id);
+          const known = docOf(lastSavedDocs, name, id);
+          if (JSON.stringify(after) === JSON.stringify(known)) continue;
           try {
             // Read the server copy, not this browser's cached one, or a stale cache would
             // look like the stored version and the newer edits would be lost on reload.
-            const snap = await ref.collection('checkins').doc(date).get({ source: 'server' });
+            const target = name === 'profile' ? ref : ref.collection(name).doc(id);
+            const snap = await target.get({ source: 'server' });
             const stored = snap.exists ? snap.data() : null;
-            if (JSON.stringify(stored) !== JSON.stringify(knownDays[date] || null))
-              conflicts.set(date, stored);
+            if (JSON.stringify(stored) !== JSON.stringify(known)) conflicts.set(name + '/' + id, stored);
           } catch (error) {
             // A read we cannot make is not a reason to hold the save back.
           }
         }
         const batch = fbDb.batch();
         let ops = 0;
-        if (JSON.stringify(docs.profile) !== JSON.stringify(lastSavedDocs.profile)) {
+        if (
+          !conflicts.has('profile/profile') &&
+          JSON.stringify(docs.profile) !== JSON.stringify(lastSavedDocs.profile)
+        ) {
           batch.set(ref, cleanForFirestore(docs.profile), { merge: false });
           ops++;
         }
@@ -3531,13 +3554,14 @@
           const before = lastSavedDocs[name] || {},
             after = docs[name] || {};
           Object.keys(after).forEach((id) => {
-            if (name === 'checkins' && conflicts.has(id)) return;
+            if (conflicts.has(name + '/' + id)) return;
             if (JSON.stringify(after[id]) !== JSON.stringify(before[id])) {
               batch.set(ref.collection(name).doc(id), cleanForFirestore(after[id]));
               ops++;
             }
           });
           Object.keys(before).forEach((id) => {
+            if (conflicts.has(name + '/' + id)) return;
             if (!(id in after)) {
               batch.delete(ref.collection(name).doc(id));
               ops++;
@@ -3547,19 +3571,27 @@
         if (ops) await batch.commit();
         lastSavedDocs = docs;
         if (conflicts.size) {
-          conflicts.forEach((stored, date) => pendingConflicts.set(date, stored));
+          conflicts.forEach((stored, key) => pendingConflicts.set(key, stored));
           showConflictNotice();
         }
       }
 
-      // ---- Same-day edits from two devices ----
-      let pendingConflicts = new Map();
+      // ---- The same record edited on two devices ----
+      let pendingConflicts = new Map(); // 'collection/id' -> the stored copy, or null if deleted
+      function conflictLabel(key) {
+        const name = key.split('/')[0];
+        if (name === 'profile') return t('your settings');
+        if (name === 'habits') return t('a habit');
+        if (name === 'goals') return t('a goal');
+        if (name === 'journals') return t('a journal entry');
+        return t('a day');
+      }
       function showConflictNotice() {
         const bar = $('syncConflict');
         if (!bar) return;
-        const dates = [...pendingConflicts.keys()].sort();
+        const labels = [...new Set([...pendingConflicts.keys()].map(conflictLabel))];
         $('syncConflictText').textContent =
-          t('This day was changed on another device: {0}. Your edit is still here.', isoLabel(dates[dates.length - 1])) + ' ';
+          t('Changed on another device: {0}. Your edit is still here.', labels.join(t(' and '))) + ' ';
         $('conflictKeepLocal').textContent = t('Keep my version');
         $('conflictReload').textContent = t('Load the other version');
         bar.style.display = 'flex';
@@ -3590,10 +3622,44 @@
         put(data.reviews, review);
         if (stored && typeof stored.weight === 'number') data.weights[date] = stored.weight;
         else delete data.weights[date];
-        if (lastSavedDocs) {
-          const fresh = stateToDocs(data).checkins[date];
-          if (fresh) lastSavedDocs.checkins[date] = fresh;
-          else delete lastSavedDocs.checkins[date];
+      }
+      function applyStoredDoc(name, id, stored) {
+        if (name === 'checkins') return applyStoredCheckin(id, stored);
+        if (name === 'profile') {
+          if (!stored) return;
+          data.settings = {
+            ...data.settings,
+            name: stored.displayName || data.settings.name,
+            theme: ['light', 'dark', 'system'].includes(stored.theme) ? stored.theme : data.settings.theme,
+            language: stored.locale === 'en' ? 'en' : data.settings.language,
+            timezone: stored.timezone || data.settings.timezone,
+          };
+          return;
+        }
+        if (name === 'habits') {
+          const rest = data.habits.filter((h) => h.id !== id);
+          if (stored)
+            rest.push({
+              id,
+              name: stored.name,
+              category: stored.category,
+              frequency: stored.frequency,
+              unit: stored.unit,
+              active: stored.active !== false,
+            });
+          data.habits = rest;
+          return;
+        }
+        if (name === 'goals') {
+          const rest = data.goals.filter((g) => String(g.id) !== String(id));
+          if (stored) rest.push({ id, name: stored.name, value: stored.value, target: stored.target });
+          data.goals = rest;
+          return;
+        }
+        if (name === 'journals') {
+          const rest = data.journal.filter((entry) => String(entry.id) !== String(id));
+          if (stored) rest.push({ id, ...stored });
+          data.journal = rest;
         }
       }
       async function keepLocalVersions() {
@@ -3601,18 +3667,19 @@
         const ref = userRef();
         const batch = fbDb.batch();
         const docs = stateToDocs(data);
-        [...pendingConflicts.keys()].forEach((date) => {
-          if (docs.checkins[date])
-            batch.set(ref.collection('checkins').doc(date), cleanForFirestore(docs.checkins[date]));
-          else batch.delete(ref.collection('checkins').doc(date));
+        [...pendingConflicts.keys()].forEach((key) => {
+          const [name, id] = key.split('/');
+          if (name === 'profile') {
+            batch.set(ref, cleanForFirestore(docs.profile), { merge: false });
+            return;
+          }
+          const after = (docs[name] || {})[id];
+          if (after) batch.set(ref.collection(name).doc(id), cleanForFirestore(after));
+          else batch.delete(ref.collection(name).doc(id));
         });
         try {
           await batch.commit();
-          if (lastSavedDocs)
-            [...pendingConflicts.keys()].forEach((date) => {
-              if (docs.checkins[date]) lastSavedDocs.checkins[date] = docs.checkins[date];
-              else delete lastSavedDocs.checkins[date];
-            });
+          lastSavedDocs = stateToDocs(data);
           clearConflicts();
           setConnection('All changes saved to your account', 'connected');
           toast(t('Your version is saved'));
@@ -3621,18 +3688,22 @@
         }
       }
       async function loadOtherVersions() {
-        const dates = [...pendingConflicts.keys()];
-        for (const date of dates) {
-          let stored = pendingConflicts.get(date);
+        const keys = [...pendingConflicts.keys()];
+        const ref = userRef();
+        for (const key of keys) {
+          const [name, id] = key.split('/');
+          let stored = pendingConflicts.get(key);
           try {
-            const snap = await userRef().collection('checkins').doc(date).get({ source: 'server' });
+            const target = name === 'profile' ? ref : ref.collection(name).doc(id);
+            const snap = await target.get({ source: 'server' });
             stored = snap.exists ? snap.data() : null;
           } catch (error) {
             // Keep the copy we already hold when the server cannot be reached.
           }
-          applyStoredCheckin(date, stored);
+          applyStoredDoc(name, id, stored);
         }
         clearConflicts();
+        lastSavedDocs = stateToDocs(data);
         saveLocal();
         render();
         setConnection('Synced with your account', 'connected');
