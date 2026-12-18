@@ -102,16 +102,70 @@
         justify-content: center;
         gap: 10px;
       }
+      /* One line per habit: the name, its window and its cue. The six fields that used to sit
+         open on every row made a 21-habit list 4,000px tall on a phone. */
       .habitEditRow {
-        display: grid;
-        grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr 1.5fr auto;
-        gap: 8px;
-        align-items: center;
-        padding: 8px 0;
+        display: block;
+        padding: 0;
         border-bottom: 1px solid var(--line);
       }
       .habitEditRow.paused {
         opacity: 0.55;
+      }
+      .habitEditToggle {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        inline-size: 100%;
+        min-height: 48px;
+        padding: 10px 2px;
+        border: 0;
+        background: transparent;
+        color: var(--text);
+        text-align: start;
+        cursor: pointer;
+      }
+      .habitEditToggle b {
+        font-size: var(--font-body);
+        font-weight: 700;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        max-width: 45%;
+      }
+      .habitEditToggle .windowChip {
+        flex: none;
+        font-size: var(--font-tiny);
+        font-weight: 700;
+        color: var(--saffron-dark);
+        background: var(--saffron-tint);
+        border-radius: 999px;
+        padding: 3px 9px;
+      }
+      .habitEditToggle .cueChip {
+        flex: 1 1 auto;
+        min-width: 0;
+        font-size: var(--font-tiny);
+        color: var(--muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .habitEditToggle .caret {
+        flex: none;
+        margin-inline-start: auto;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .habitEditBody {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr 1fr 1fr 1fr 1.5fr auto;
+        gap: 8px;
+        align-items: center;
+        padding: 2px 0 14px;
+      }
+      .habitEditBody[hidden] {
+        display: none;
       }
       .habitEditRow input,
       .habitEditRow select,
@@ -157,18 +211,23 @@
         color: var(--muted);
       }
       @media (max-width: 720px) {
-        .habitEditRow,
         .habitAdd {
           grid-template-columns: 1fr 1fr;
         }
+        .habitEditBody {
+          grid-template-columns: 1fr 1fr;
+        }
         /* A cue is a sentence, so it gets the whole width instead of half of it. */
-        .habitEditRow [data-cue],
+        .habitEditBody [data-cue],
         .habitAdd #newHabitCue {
           grid-column: 1 / -1;
         }
-        .habitEditActions {
+        .habitEditBody .habitEditActions {
           grid-column: 1 / -1;
           justify-content: flex-end;
+        }
+        .habitEditToggle b {
+          max-width: 40%;
         }
       }
     </style>
@@ -3167,6 +3226,7 @@
         'Prayer windows': 'نوافذ الصلاة',
         'After Fajr': 'بعد الفجر',
         'Any time': 'أي وقت',
+        'No cue': 'من غير إشارة',
         now: 'دلوقتي',
         When: 'الوقت',
         Cue: 'الإشارة',
@@ -5081,6 +5141,9 @@
               `<option value="${key}">${esc(t(CUE_WINDOW_LABELS[key]))}</option>`,
           ).join('');
       }
+      // Which habit's fields are open. A change re-renders the whole list, so the state has to
+      // live outside the DOM or the row would close under the person's hands.
+      const openEdits = new Set();
       function renderHabitSettings() {
         const box = $('habitSettings');
         if (!box) return;
@@ -5091,7 +5154,7 @@
         box.innerHTML = data.habits
           .map(
             (h, index) =>
-              `<div class="habitEditRow${h.active ? '' : ' paused'}" data-habit-row="${esc(h.id)}"><input value="${esc(h.name)}" maxlength="120" data-name="${esc(h.id)}" aria-label="${esc(t('Habit name'))}"><select data-cat="${esc(h.id)}" aria-label="${esc(t('Category'))}">${habitOptions(HABIT_CATEGORIES, h.category)}</select><select data-freq="${esc(h.id)}" aria-label="${esc(t('Frequency'))}">${habitOptions(HABIT_FREQUENCIES, h.frequency)}</select><select data-unit="${esc(h.id)}" aria-label="${esc(t('Unit'))}">${habitOptions(HABIT_UNITS, h.unit)}</select><select data-window="${esc(h.id)}" aria-label="${esc(t('When'))}">${CUE_WINDOWS.map((key) => `<option value="${key}"${cueOf(h.id).window === key ? ' selected' : ''}>${esc(t(CUE_WINDOW_LABELS[key]))}</option>`).join('')}</select><input value="${esc(cueOf(h.id).cue)}" maxlength="60" placeholder="${esc(t('A cue you will notice'))}" data-cue="${esc(h.id)}" aria-label="${esc(t('Cue'))}"><div class="habitEditActions"><button type="button" class="secondary small" data-up="${esc(h.id)}" ${index === 0 ? 'disabled' : ''} aria-label="${esc(t('Move up'))}" title="${esc(t('Move up'))}">↑</button><button type="button" class="secondary small" data-down="${esc(h.id)}" ${index === data.habits.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Move down'))}" title="${esc(t('Move down'))}">↓</button><button type="button" class="secondary small" data-pause="${esc(h.id)}" aria-label="${esc(t(h.active ? 'Pause' : 'Resume'))}" title="${esc(t(h.active ? 'Pause' : 'Resume'))}">${h.active ? '⏸' : '▶'}</button><button type="button" class="secondary small" data-del="${esc(h.id)}" aria-label="${esc(t('Remove'))}" title="${esc(t('Remove'))}">✕</button></div></div>`,
+              `<div class="habitEditRow${h.active ? '' : ' paused'}" data-habit-row="${esc(h.id)}"><button type="button" class="habitEditToggle" data-expand="${esc(h.id)}" aria-expanded="${openEdits.has(h.id) ? 'true' : 'false'}" aria-controls="editBody-${esc(h.id)}"><b>${esc(t(h.name))}</b><span class="windowChip">${esc(t(CUE_WINDOW_LABELS[cueOf(h.id).window]))}</span><small class="cueChip">${cueOf(h.id).cue ? '«' + esc(cueOf(h.id).cue) + '»' : esc(t('No cue'))}</small><span class="caret" aria-hidden="true">${openEdits.has(h.id) ? '▾' : '▸'}</span></button><div class="habitEditBody" id="editBody-${esc(h.id)}"${openEdits.has(h.id) ? '' : ' hidden'}><input value="${esc(h.name)}" maxlength="120" data-name="${esc(h.id)}" aria-label="${esc(t('Habit name'))}"><select data-cat="${esc(h.id)}" aria-label="${esc(t('Category'))}">${habitOptions(HABIT_CATEGORIES, h.category)}</select><select data-freq="${esc(h.id)}" aria-label="${esc(t('Frequency'))}">${habitOptions(HABIT_FREQUENCIES, h.frequency)}</select><select data-unit="${esc(h.id)}" aria-label="${esc(t('Unit'))}">${habitOptions(HABIT_UNITS, h.unit)}</select><select data-window="${esc(h.id)}" aria-label="${esc(t('When'))}">${CUE_WINDOWS.map((key) => `<option value="${key}"${cueOf(h.id).window === key ? ' selected' : ''}>${esc(t(CUE_WINDOW_LABELS[key]))}</option>`).join('')}</select><input value="${esc(cueOf(h.id).cue)}" maxlength="60" placeholder="${esc(t('A cue you will notice'))}" data-cue="${esc(h.id)}" aria-label="${esc(t('Cue'))}"><div class="habitEditActions"><button type="button" class="secondary small" data-up="${esc(h.id)}" ${index === 0 ? 'disabled' : ''} aria-label="${esc(t('Move up'))}" title="${esc(t('Move up'))}">↑</button><button type="button" class="secondary small" data-down="${esc(h.id)}" ${index === data.habits.length - 1 ? 'disabled' : ''} aria-label="${esc(t('Move down'))}" title="${esc(t('Move down'))}">↓</button><button type="button" class="secondary small" data-pause="${esc(h.id)}" aria-label="${esc(t(h.active ? 'Pause' : 'Resume'))}" title="${esc(t(h.active ? 'Pause' : 'Resume'))}">${h.active ? '⏸' : '▶'}</button><button type="button" class="secondary small" data-del="${esc(h.id)}" aria-label="${esc(t('Remove'))}" title="${esc(t('Remove'))}">✕</button></div></div></div>`,
           )
           .join('');
         box.querySelectorAll('[data-name]').forEach((el) =>
@@ -5105,6 +5168,19 @@
         );
         box.querySelectorAll('[data-unit]').forEach((el) =>
           el.addEventListener('change', () => updateHabit(el.dataset.unit, { unit: el.value })),
+        );
+        box.querySelectorAll('[data-expand]').forEach((el) =>
+          el.addEventListener('click', () => {
+            const id = el.dataset.expand;
+            const body = $('editBody-' + id);
+            const open = !openEdits.has(id);
+            if (open) openEdits.add(id);
+            else openEdits.delete(id);
+            el.setAttribute('aria-expanded', String(open));
+            const caret = el.querySelector('.caret');
+            if (caret) caret.textContent = open ? '▾' : '▸';
+            if (body) body.hidden = !open;
+          }),
         );
         box.querySelectorAll('[data-window]').forEach((el) =>
           el.addEventListener('change', () => {
@@ -5153,6 +5229,7 @@
       function removeHabit(id) {
         if (!confirm(t('Remove this habit? Its history stays in your log.'))) return;
         data.habits = data.habits.filter((h) => h.id !== id);
+        openEdits.delete(id);
         forgetCue(id);
         persist();
         toast(t('Habit removed'));
@@ -5762,7 +5839,10 @@
           renderCalendar();
           renderProgress();
         }
-        window.scrollTo({ top: 0, behavior: 'smooth' });
+        // Anyone who asked the system for less motion should not get a smooth glide either.
+        const calm =
+          window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
       }
       // While the sheet is open the rest of the app is inert, so Tab and a screen reader stay
       // inside it instead of walking the page behind the backdrop.
@@ -6820,5 +6900,134 @@
         </div>
       </div>
     </div>
+  <style id="look-fixes">
+    /* ---- Look fixes measured against the spec, not guessed at ----
+       Every number here comes from reading the computed colour and the background behind it in
+       Chrome at 390 and 1280, in both themes, and comparing with WCAG. */
+    :root {
+      /* The coral at its old lightness (#ff6b57) is 2.8:1 against white text. This is the same
+         family, dark enough for white to pass 4.5. */
+      --coral-solid: #c2391f;
+      --ink-on-hero: #2f2208;
+      --font-body: 16px;
+      --font-small: 13.5px;
+      --font-tiny: 12px;
+    }
+    body {
+      font-size: var(--font-body);
+    }
+    /* Primary buttons and the active tab carried white on #ff6b57 (2.8:1). The dark theme was
+       worse: one primary button came out mint with white text, 1.45:1. */
+    button.primary,
+    .primary {
+      background: var(--coral-solid);
+      color: #fff;
+    }
+    body.dark button.primary,
+    body.dark .primary {
+      background: var(--coral-solid);
+      color: #fff;
+    }
+    .nav button.active,
+    .sidebar .nav button.active {
+      background: var(--coral-solid);
+      color: #fff;
+    }
+    body.dark .nav button.active,
+    body.dark .sidebar .nav button.active {
+      background: var(--coral-solid);
+      color: #fff;
+    }
+    .sectionCount {
+      background: #efe1cc;
+      color: #5b4b39;
+    }
+    /* The day hero keeps its orange and the text goes dark instead of white: white on that amber
+       measured 1.8:1, dark ink on the same amber measures 6.8 to 7.9:1 (sampled from the real
+       pixels, because a gradient has no background colour to measure against).
+       The night hero is a dark blue card with pale text at 6:1, so it is left exactly as it is. */
+    /* At night the card is the blue one the design drew for it, with pale text at 6:1. A later
+       rule in the look sheet had flattened it back to amber while keeping the pale text, which is
+       where the 1.36:1 reading came from. */
+    .prayerHero.night,
+    body.dark .prayerHero.night {
+      background: linear-gradient(150deg, #33456b 0%, #182338 100%);
+      color: #eaf0fb;
+    }
+    .prayerHero.night .prayerHeroLabel,
+    .prayerHero.night .prayerHeroText,
+    body.dark .prayerHero.night .prayerHeroLabel,
+    body.dark .prayerHero.night .prayerHeroText {
+      color: #c9d7ef;
+      opacity: 1;
+    }
+    .prayerHero.night .prayerProgress i,
+    body.dark .prayerHero.night .prayerProgress i {
+      background: rgb(255 255 255 / 0.34);
+    }
+    .prayerHero.night .prayerProgress i.logged,
+    body.dark .prayerHero.night .prayerProgress i.logged {
+      background: #eaf0fb !important;
+    }
+    .prayerHero:not(.night),
+    body.dark .prayerHero:not(.night) {
+      background: linear-gradient(150deg, #fbb344 0%, #e8921e 100%);
+      color: var(--ink-on-hero);
+    }
+    .prayerHero:not(.night) .prayerHeroLabel,
+    .prayerHero:not(.night) .prayerHeroText,
+    .prayerHero:not(.night) h2.prayerHeroValue,
+    body.dark .prayerHero:not(.night) .prayerHeroLabel,
+    body.dark .prayerHero:not(.night) .prayerHeroValue,
+    body.dark .prayerHero:not(.night) .prayerHeroText {
+      color: var(--ink-on-hero);
+      opacity: 1;
+    }
+    .prayerHero:not(.night) .prayerProgress i,
+    body.dark .prayerHero:not(.night) .prayerProgress i {
+      background: rgb(47 34 8 / 0.26);
+    }
+    .prayerHero:not(.night) .prayerProgress i.logged,
+    body.dark .prayerHero:not(.night) .prayerProgress i.logged {
+      background: var(--ink-on-hero) !important;
+    }
+    .prayerHero:not(.night) .prayerProgress i.missed,
+    body.dark .prayerHero:not(.night) .prayerProgress i.missed {
+      background: rgb(47 34 8 / 0.12) !important;
+    }
+    /* Arabic letters join; a negative letter-spacing pulls the joins apart. Only Latin gets the
+       tightening the type was drawn for. */
+    html[lang='ar'] h1,
+    html[lang='ar'] h2,
+    html[lang='ar'] h3,
+    html[lang='ar'] .brand b,
+    html[lang='ar'] .prayerHeroValue,
+    html[lang='ar'] .weekOverview b,
+    html[lang='ar'] .hero.completeFilter h2,
+    html[lang='ar'] .prayerHero h2.prayerHeroValue,
+    html[lang='ar'] #today .prayerHero h2.prayerHeroValue {
+      letter-spacing: 0;
+    }
+    /* A 34px circle is under the 44px the spec asks for. The row gives the height back. */
+    .habit .check {
+      width: 44px;
+      height: 44px;
+      font-size: 17px;
+    }
+    #habitGroups .habit {
+      padding: 8px 2px;
+    }
+    /* Motion is decoration here; anyone who asked the system for less of it gets none. */
+    @media (prefers-reduced-motion: reduce) {
+      *,
+      *::before,
+      *::after {
+        animation-duration: 0.001ms !important;
+        animation-iteration-count: 1 !important;
+        transition-duration: 0.001ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+  </style>
 </body>
 </html>
