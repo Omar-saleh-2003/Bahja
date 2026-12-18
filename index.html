@@ -2171,7 +2171,7 @@
     </script>
     <div class="authGate" id="authGate">
       <div class="authCard">
-        <h1>Omar Life Tracker</h1>
+        <h1 data-app="name">بهجة</h1>
         <p class="sub">Sign in to your tracker</p>
         <div class="authTabs" role="group" aria-label="Account action">
           <button type="button" class="secondary" id="authTabSignin" aria-pressed="true">Sign in</button>
@@ -2225,7 +2225,7 @@
           />
           <circle cx="72" cy="35" r="4.5" fill="#d49a73" />
         </svg>
-        <div><b>بهجة</b><small>مساحة عمر اليومية</small></div>
+        <div><b data-app="name">بهجة</b><small data-app="tagline"></small></div>
       </div>
       <nav class="nav" aria-label="Main navigation">
         <button class="active" data-view="today">
@@ -2771,11 +2771,18 @@
       // Interface language. Tracker records keep their original values in either language.
       // One name for the whole app. Everything that shows it reads this.
       const APP_NAME = 'بهجة';
+      // The tagline is generic: it has to read right for whoever signs in, not for one person.
+      const APP_TAGLINE = { ar: 'مساحتك اليومية', en: 'Your daily space' };
+      const paintBrand = () => {
+        document.querySelectorAll('[data-app="name"]').forEach((el) => {
+          el.textContent = APP_NAME;
+        });
+        document.querySelectorAll('[data-app="tagline"]').forEach((el) => {
+          el.textContent = APP_TAGLINE[isArabic() ? 'ar' : 'en'];
+        });
+      };
       const AR = {
-        'AKP - Omar Life Tracker': APP_NAME,
-        'Omar Life Tracker': APP_NAME,
         'بهجة': APP_NAME,
-        'مساحة عمر اليومية': 'مساحة عمر اليومية',
         'Build gently. Track clearly.': 'خدها خطوة خطوة، وتابع تقدّمك.',
         Gemini: 'جيميني',
         'Main navigation': 'التنقّل الرئيسي',
@@ -3174,10 +3181,7 @@
           'دلوقتي في نافذة {0} · لسه مفيش حاجة متسجّلة فيها',
       };
       const EN = {
-        'AKP - Omar Life Tracker': 'Bahja',
-        'Omar Life Tracker': 'Bahja',
         'بهجة': 'Bahja',
-        'مساحة عمر اليومية': "Omar's daily space",
         'Prayer fraction': '{0} of {1}',
         'Of five prayers': 'of five prayers',
         'Of three prayers': 'of three prayers',
@@ -3301,6 +3305,7 @@
         document.documentElement.lang = lang;
         document.documentElement.dir = isArabic() ? 'rtl' : 'ltr';
         document.title = t(APP_NAME);
+        paintBrand();
         staticLabels.forEach((fn) => fn());
         // The add-habit dropdowns and the auth button are built in script, so they keep the
         // previous language until the page is reloaded. Rebuild them with the new one.
