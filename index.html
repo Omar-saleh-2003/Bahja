@@ -3406,6 +3406,17 @@
         return out;
       }
 
+      // A habit entry holds whatever the user typed, and a pasted note has no length of its own.
+      // One oversized day document makes Firestore reject the whole batch, so every save in the
+      // app would fail at once. Cap the free text here, well under the 1 MB document limit.
+      function habitEntryForDoc(entry) {
+        if (!entry || typeof entry !== 'object') return entry;
+        const out = { ...entry };
+        if (out.note !== undefined) out.note = String(out.note).slice(0, 2000);
+        if (out.value !== undefined) out.value = String(out.value).slice(0, 40);
+        return out;
+      }
+
       // In-memory state -> Firestore documents.
       function stateToDocs(state) {
         const habits = {},
@@ -3440,7 +3451,12 @@
           const doc = {
             date,
             prayers: JSON.parse(JSON.stringify(prayerDay)),
-            habits: JSON.parse(JSON.stringify(habitDay)),
+            habits: Object.fromEntries(
+              Object.entries(JSON.parse(JSON.stringify(habitDay))).map(([id, entry]) => [
+                id,
+                habitEntryForDoc(entry),
+              ]),
+            ),
           };
           // The mark times ride inside the day's document, so the conflict guard compares them
           // with the rest of the day instead of needing a collection of their own.
@@ -4384,7 +4400,7 @@
         const x = data.tracking[DAY()]?.[id] || {};
         $('modalTitle').textContent = t(h.name);
         $('modalBody').innerHTML =
-          `<form class="form" id="habitProgressForm"><label>${esc(t(h.unit))}<input name="value" type="number" step="any" value="${esc(x.value || '')}"></label><label>${esc(t('Notes'))}<textarea name="note">${esc(x.note || '')}</textarea></label><button class="primary">${esc(t('Save progress'))}</button></form>`;
+          `<form class="form" id="habitProgressForm"><label>${esc(t(h.unit))}<input name="value" type="number" step="any" value="${esc(x.value || '')}"></label><label>${esc(t('Notes'))}<textarea name="note" maxlength="2000">${esc(x.note || '')}</textarea></label><button class="primary">${esc(t('Save progress'))}</button></form>`;
         $('modal').classList.add('open');
         $('habitProgressForm').addEventListener('submit', (event) => saveHabit(event, id));
       }
