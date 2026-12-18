@@ -3237,7 +3237,13 @@
           const prayerDay = (state.prayers || {})[date] || {};
           const habitDay = (state.tracking || {})[date] || {};
           const review = (state.reviews || {})[date] || {};
-          const doc = { date, prayers: prayerDay, habits: habitDay };
+          // Clone: the diff baseline must not alias the live state, or a save looks
+          // "already done" after the in-place edit that triggered it.
+          const doc = {
+            date,
+            prayers: JSON.parse(JSON.stringify(prayerDay)),
+            habits: JSON.parse(JSON.stringify(habitDay)),
+          };
           if (review.mood) doc.mood = String(review.mood).slice(0, 30);
           if (review.proud) doc.proud = String(review.proud).slice(0, 1000);
           const weight = Number((state.weights || {})[date]);
@@ -3302,8 +3308,10 @@
           reviews = {},
           weights = {};
         Object.entries(docs.checkins || {}).forEach(([date, day]) => {
-          if (day.prayers && Object.keys(day.prayers).length) prayers[date] = day.prayers;
-          if (day.habits && Object.keys(day.habits).length) tracking[date] = day.habits;
+          if (day.prayers && Object.keys(day.prayers).length)
+            prayers[date] = JSON.parse(JSON.stringify(day.prayers));
+          if (day.habits && Object.keys(day.habits).length)
+            tracking[date] = JSON.parse(JSON.stringify(day.habits));
           const review = {};
           if (day.mood) review.mood = day.mood;
           if (day.proud) review.proud = day.proud;
