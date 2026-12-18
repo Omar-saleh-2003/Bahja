@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#fff6ea" />
+    <title>مفيش اتصال — متابع عمر</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #fff6ea;
+        --card: #ffffff;
+        --text: #1a140e;
+        --muted: #6b5d4f;
+        --line: #e8dcc9;
+        --accent: #212327;
+        --accent-text: #f5f1ea;
+        --dot: #d49a73;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #1a140e;
+          --card: #241c14;
+          --text: #f5f1ea;
+          --muted: #b7a894;
+          --line: #3a2f22;
+          --accent: #f5f1ea;
+          --accent-text: #1a140e;
+          --dot: #d49a73;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background: var(--bg);
+        color: var(--text);
+        font-family: system-ui, -apple-system, 'Segoe UI', Tahoma, sans-serif;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .card {
+        width: min(100%, 380px);
+        background: var(--card);
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        padding: 28px 24px;
+        text-align: center;
+      }
+      .mark {
+        width: 64px;
+        height: 64px;
+        margin: 0 auto 18px;
+        display: block;
+      }
+      h1 {
+        margin: 0 0 8px;
+        font-size: 21px;
+        line-height: 1.4;
+      }
+      p {
+        margin: 0 0 6px;
+        color: var(--muted);
+        font-size: 15px;
+        line-height: 1.7;
+      }
+      p.en {
+        font-size: 13px;
+        direction: ltr;
+        margin-bottom: 22px;
+      }
+      button {
+        width: 100%;
+        padding: 14px 18px;
+        border: 0;
+        border-radius: 14px;
+        background: var(--accent);
+        color: var(--accent-text);
+        font: inherit;
+        font-weight: 600;
+        cursor: pointer;
+      }
+      button[disabled] {
+        opacity: 0.6;
+        cursor: default;
+      }
+      .status {
+        margin-top: 12px;
+        font-size: 13px;
+        color: var(--muted);
+        min-height: 18px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card">
+      <svg class="mark" viewBox="0 0 108 108" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+        <rect x="4" y="4" width="100" height="100" rx="23" fill="#212327"></rect>
+        <path d="M73 45 A21 21 0 1 1 63 35" fill="none" stroke="#f5f1ea" stroke-width="7" stroke-linecap="round"></path>
+        <circle cx="72" cy="35" r="4.5" fill="#d49a73"></circle>
+      </svg>
+      <h1>مفيش اتصال بالإنترنت</h1>
+      <p>التطبيق محتاج الشبكة عشان يجيب بياناتك من حسابك. اتأكد من الواي فاي أو البيانات وجرّب تاني.</p>
+      <p class="en">No internet connection. Check your network and try again.</p>
+      <button id="retryBtn" type="button">جرّب تاني · Retry</button>
+      <div class="status" id="status" role="status" aria-live="polite"></div>
+    </div>
+    <script>
+      var btn = document.getElementById('retryBtn');
+      var status = document.getElementById('status');
+      function retry() {
+        btn.disabled = true;
+        status.textContent = 'بنحاول نوصل… · Reconnecting…';
+        location.reload();
+      }
+      btn.addEventListener('click', retry);
+      window.addEventListener('online', retry);
+      if (navigator.onLine) status.textContent = 'لسه مفيش اتصال · Still offline';
+    </script>
+  </body>
+</html>
