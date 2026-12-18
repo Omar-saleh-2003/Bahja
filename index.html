@@ -3873,6 +3873,13 @@
       }
 
       function setConnection(key, state, detail) {
+        // A held-back change is not saved. While a conflict is pending, no path may report that
+        // everything is, whichever one asked: the choice has to be the only thing left to do.
+        if (pendingConflicts.size && state === 'connected') {
+          key = 'Waiting for your choice';
+          state = 'disconnected';
+          detail = undefined;
+        }
         connectionView = [key, state, detail];
         const el = $('connectionStatus');
         if (!el) return;
