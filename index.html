@@ -3613,6 +3613,24 @@
         return { state };
       }
 
+      // Firestore hands a document's fields back in its own order, so two copies that hold the
+      // same data stringify differently. Comparing them raw made every changed document look
+      // like it had been edited on another device, and the save was held back as a conflict.
+      // Compare the content instead: same keys, same values, whatever order they arrive in.
+      function sameDoc(a, b) {
+        const canon = (value) => {
+          if (Array.isArray(value)) return value.map(canon);
+          if (value && typeof value === 'object')
+            return Object.keys(value)
+              .sort()
+              .reduce((out, key) => {
+                out[key] = canon(value[key]);
+                return out;
+              }, {});
+          return value;
+        };
+        return JSON.stringify(canon(a ?? null)) === JSON.stringify(canon(b ?? null));
+      }
       // Write only the documents that changed since the last save.
       async function saveStateDiff() {
         if (!currentUser) return;
@@ -3644,7 +3662,7 @@
             const target = name === 'profile' ? ref : ref.collection(name).doc(id);
             const snap = await target.get({ source: 'server' });
             const stored = snap.exists ? snap.data() : null;
-            if (JSON.stringify(stored) !== JSON.stringify(known)) conflicts.set(name + '/' + id, stored);
+            if (!sameDoc(stored, known)) conflicts.set(name + '/' + id, stored);
           } catch (error) {
             // The stored copy could not be read, so we cannot tell whether it changed. Hold
             // the write instead of overwriting a copy that may be newer: the user can retry,
@@ -3656,7 +3674,7 @@
         let ops = 0;
         if (
           !conflicts.has('profile/profile') &&
-          JSON.stringify(docs.profile) !== JSON.stringify(lastSavedDocs.profile)
+          !sameDoc(docs.profile, lastSavedDocs.profile)
         ) {
           batch.set(ref, cleanForFirestore(docs.profile), { merge: false });
           ops++;
@@ -3666,7 +3684,7 @@
             after = docs[name] || {};
           Object.keys(after).forEach((id) => {
             if (conflicts.has(name + '/' + id)) return;
-            if (JSON.stringify(after[id]) !== JSON.stringify(before[id])) {
+            if (!sameDoc(after[id], before[id])) {
               batch.set(ref.collection(name).doc(id), cleanForFirestore(after[id]));
               ops++;
             }
