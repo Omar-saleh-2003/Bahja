@@ -553,6 +553,7 @@
         padding: 0;
         cursor: pointer;
       }
+
       .navGear {
         display: flex;
         align-items: center;
@@ -2580,95 +2581,6 @@
           <div class="status">Bars show each day's completion percentage.</div>
         </div>
       </section>
-      <div id="settingsSheet" class="sheet" hidden>
-        <div class="sheetBackdrop" data-close-sheet></div>
-        <div class="sheetPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
-          <div class="sheetHead">
-            <h2 id="settingsTitle">Settings</h2>
-            <button class="iconbtn" id="settingsClose" type="button" aria-label="Close">✕</button>
-          </div>
-          <div id="settings" class="sheetBody">
-        <div class="grid grid2">
-          <div class="card">
-            <h2>Preferences</h2>
-            <div class="form">
-              <label>Your name<input id="nameInput" maxlength="120" /></label
-              ><label
-                >Prayer tracking<select id="prayerModeSelect">
-                  <option value="five">The five prayers</option>
-                  <option value="day">My day's prayers</option>
-                  <option value="none">No prayer tracking</option>
-                </select></label
-              ><label
-                >Theme<select id="themeSelect">
-                  <option value="system">System</option>
-                  <option value="light">Light</option>
-                  <option value="dark">Dark</option>
-                </select></label
-              >
-              <div class="settingsRow">
-                <span>Language</span>
-                <div
-                  id="languageSwitch"
-                  class="langGroup"
-                  role="group"
-                  aria-label="App language"
-                  dir="ltr"
-                >
-                  <button
-                    type="button"
-                    class="secondary"
-                    data-language="ar"
-                    lang="ar"
-                    aria-label="العربي"
-                  >
-                    AR</button
-                  ><button
-                    type="button"
-                    class="secondary"
-                    data-language="en"
-                    lang="en"
-                    aria-label="English"
-                  >
-                    EN
-                  </button>
-                </div>
-              </div>
-              <button class="primary" id="saveSettingsBtn">Save settings</button>
-            </div>
-          </div>
-          <div class="card">
-            <h2>Account</h2>
-            <p class="muted">
-              Your tracker data lives in your own Firebase account and syncs across devices.
-            </p>
-            <div class="settingsRow"><span>Signed in as</span><b id="accountEmail" dir="ltr"></b></div>
-            <div id="connectionStatus" class="settingsRow syncing">Loading your data...</div>
-            <div class="actions space-before-md">
-              <button class="secondary" id="syncBtn" title="Sync">↻ Sync</button
-              ><button class="secondary" id="syncBtn2">Sync now</button
-              ><button class="secondary" id="exportBtn">Export backup</button
-              ><label class="secondary" style="cursor: pointer"
-                >Import backup<input
-                  class="file"
-                  type="file"
-                  id="importFile"
-                  accept="application/json"
-              /></label>
-              <label class="secondary danger" style="cursor: pointer"
-                >Replace everything from a backup…<input
-                  class="file"
-                  type="file"
-                  id="restoreFile"
-                  accept="application/json"
-              /></label>
-            </div>
-            <div class="actions space-before-md">
-              <button class="secondary" id="signOutBtn">Sign out</button>
-            </div>
-          </div>
-        </div>
-      </div>
       </div>
       <section id="week" class="view" aria-labelledby="weekTitle">
         <div class="card weekPanel">
@@ -2807,6 +2719,14 @@
       };
       const AR = {
         'بهجة': APP_NAME,
+        'What this app measures': 'اللي التطبيق بيقيسه',
+        'Six events, kept on this device only: the onboarding step, a habit created (and whether it carries a cue), the first value you log and how many seconds it took, the tab you open, an account created, and a journal entry saved. No habit names, no journal text, no names.':
+          'ستة أحداث، على الجهاز ده بس: خطوة البداية، عادة اتضافت (وهل ليها إشارة)، أول قيمة سجّلتها وكام ثانية خدتها، التاب اللي فتحته، حساب اتعمل، ويومية اتحفظت. مفيش أسماء عادات، ولا نص اليوميات، ولا أسماء ناس.',
+        'Copy the log': 'انسخ السجل',
+        'No events yet': 'مفيش أحداث لسه',
+        '{0} events on this device': '{0} حدث على الجهاز ده',
+        'Measurement log copied': 'اتنسخ سجل القياس',
+        'Could not copy the log': 'مش قادر أنسخ السجل',
         'Build gently. Track clearly.': 'خدها خطوة خطوة، وتابع تقدّمك.',
         Gemini: 'جيميني',
         'Main navigation': 'التنقّل الرئيسي',
@@ -3396,6 +3316,59 @@
           localStorage.removeItem(pendingKey());
         } catch (error) {}
       }
+      // ---- Measurement: six events, and nothing else ----
+      // The list is closed on purpose. An event that is not named here is dropped, and only the
+      // fields named for it survive, so a habit name, a journal sentence or a person's name can
+      // never ride along. Everything stays on this device: no server collection is written, and
+      // the log is capped so it cannot grow without bound.
+      const EVENTS = {
+        onboarding_step: ['step', 'choice'],
+        habit_created: ['source', 'count', 'has_cue'],
+        first_log: ['kind', 'seconds'],
+        tab_opened: ['tab'],
+        account_created: ['method'],
+        journal_saved: ['chars', 'has_audio', 'mood'],
+      };
+      const EVENTS_MAX = 500;
+      const sessionId = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      const sessionStart = Date.now();
+      const eventsKey = () => LOCAL_KEY + ':events';
+      function readEvents() {
+        try {
+          const parsed = JSON.parse(localStorage.getItem(eventsKey()) || '[]');
+          return Array.isArray(parsed) ? parsed : [];
+        } catch (error) {
+          return [];
+        }
+      }
+      function logEvent(name, props = {}) {
+        const fields = EVENTS[name];
+        if (!fields) return;
+        const kept = {};
+        fields.forEach((field) => {
+          const value = props[field];
+          if (typeof value === 'boolean') kept[field] = value;
+          else if (typeof value === 'number' && Number.isFinite(value))
+            kept[field] = Math.round(value * 100) / 100;
+          else if (typeof value === 'string' && value) kept[field] = value.slice(0, 40);
+        });
+        try {
+          const list = readEvents();
+          list.push({ at: new Date().toISOString(), n: name, p: kept, sid: sessionId });
+          // Keep the newest EVENTS_MAX entries: the oldest event goes first.
+          localStorage.setItem(eventsKey(), JSON.stringify(list.slice(-EVENTS_MAX)));
+        } catch (error) {}
+      }
+      const loggedOnce = (name) => readEvents().some((entry) => entry && entry.n === name);
+      // The first value a person ever logs, and how long after opening the app it came. Recorded
+      // once per device: the funnel question is "did they log at all", not "every tap".
+      function logFirstValue(kind) {
+        if (loggedOnce('first_log')) return;
+        logEvent('first_log', { kind, seconds: Math.round((Date.now() - sessionStart) / 100) / 10 });
+      }
+      const charBucket = (length) =>
+        length === 0 ? '0' : length <= 140 ? '1-140' : length <= 500 ? '141-500' : '500+';
+
       const $ = (id) => document.getElementById(id);
       const localDate = (d) => {
         const x = new Date(d.getTime() - d.getTimezoneOffset() * 60000);
@@ -4713,7 +4686,9 @@
           completed: !data.tracking[d][id]?.completed,
           loggedAt: new Date().toISOString(),
         };
+        const done = Boolean(data.tracking[d][id].completed);
         persist();
+        if (done) logFirstValue('habit');
       }
       function setPrayer(name, value, date = DAY()) {
         data.prayers[date] ??= {};
@@ -4727,6 +4702,7 @@
         else delete data.prayerMarks[date][name];
         if (!Object.keys(data.prayerMarks[date]).length) delete data.prayerMarks[date];
         persist();
+        if (prayerStatuses.slice(1).includes(value)) logFirstValue('prayer');
       }
       function setMood(mood) {
         data.reviews[DAY()] = { ...(data.reviews[DAY()] || {}), mood };
@@ -4761,6 +4737,7 @@
         };
         closeModal();
         persist();
+        logFirstValue('habit');
         toast(t('Habit updated'));
       }
       function closeModal() {
@@ -5050,6 +5027,11 @@
           active: true,
         });
         $('newHabitName').value = '';
+        logEvent('habit_created', {
+          source: 'form',
+          count: data.habits.length,
+          has_cue: Boolean(data.habits[data.habits.length - 1]?.cue),
+        });
         persist();
         toast(t('Habit added'));
       }
@@ -5058,6 +5040,11 @@
         const added = templateHabits().filter((h) => !have.has(h.id));
         if (!added.length) return toast(t('The starter habits are already in your list.'));
         data.habits = [...data.habits, ...added];
+        logEvent('habit_created', {
+          source: 'template',
+          count: added.length,
+          has_cue: added.every((habit) => Boolean(habit.cue)),
+        });
         persist();
         toast(t('Starter template loaded'));
       }
@@ -5153,6 +5140,11 @@
           $('journalText').value = '';
           clearAudio();
           renderJournal();
+          logEvent('journal_saved', {
+            chars: charBucket(text.length),
+            has_audio: Boolean(audio),
+            mood: Boolean($('journalMood').value),
+          });
           toast(
             t(
               serverConnected
@@ -5603,6 +5595,7 @@
         habits: ['habits'],
       };
       function showView(id) {
+        logEvent('tab_opened', { tab: id });
         const shown = VIEW_TABS[id] || VIEW_TABS.today;
         document.querySelectorAll('.nav button, #settingsGear').forEach((button) => {
           const on = button.dataset.view === id;
@@ -5621,10 +5614,21 @@
         }
         window.scrollTo({ top: 0, behavior: 'smooth' });
       }
+      // While the sheet is open the rest of the app is inert, so Tab and a screen reader stay
+      // inside it instead of walking the page behind the backdrop.
+      function setAppInert(on) {
+        document.querySelectorAll('#appMain, .sidebar, #authGate, #startGate').forEach((el) => {
+          try {
+            el.inert = on;
+          } catch (error) {}
+        });
+      }
       function openSettingsSheet() {
         const sheet = $('settingsSheet');
         if (!sheet) return;
         sheet.hidden = false;
+        setAppInert(true);
+        updateMeasureRow();
         const close = $('settingsClose');
         if (close) close.focus();
       }
@@ -5632,8 +5636,36 @@
         const sheet = $('settingsSheet');
         if (!sheet) return;
         sheet.hidden = true;
+        setAppInert(false);
         const back = $('headerAvatar');
         if (back) back.focus();
+      }
+      function updateMeasureRow() {
+        const row = $('measureCount');
+        if (!row) return;
+        const count = readEvents().length;
+        row.textContent = count ? t('{0} events on this device', num(count)) : t('No events yet');
+      }
+      async function copyMeasureLog() {
+        const text = JSON.stringify(readEvents(), null, 1);
+        let copied = false;
+        try {
+          await navigator.clipboard.writeText(text);
+          copied = true;
+        } catch (error) {
+          try {
+            const box = document.createElement('textarea');
+            box.value = text;
+            box.setAttribute('readonly', '');
+            box.style.position = 'fixed';
+            box.style.opacity = '0';
+            document.body.appendChild(box);
+            box.select();
+            copied = document.execCommand('copy');
+            box.remove();
+          } catch (fallbackError) {}
+        }
+        toast(t(copied ? 'Measurement log copied' : 'Could not copy the log'));
       }
       function exportBackup() {
         const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' }),
@@ -5970,8 +6002,34 @@
           const sheet = $('settingsSheet');
           if (sheet && !sheet.hidden) closeSettingsSheet();
         });
+        // inert on the rest of the app keeps Tab out of the page behind the sheet, but Tab past
+        // the last control still lands on the document body for one press. Wrapping by hand means
+        // the keyboard and a screen reader stay in the dialog the whole way round.
+        const sheetEl = $('settingsSheet');
+        if (sheetEl)
+          sheetEl.addEventListener('keydown', (event) => {
+            if (event.key !== 'Tab') return;
+            const panel = sheetEl.querySelector('.sheetPanel');
+            if (!panel) return;
+            const items = Array.from(
+              panel.querySelectorAll(
+                'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+              ),
+            ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+            if (!items.length) return;
+            const first = items[0];
+            const last = items[items.length - 1];
+            if (event.shiftKey && document.activeElement === first) {
+              event.preventDefault();
+              last.focus();
+            } else if (!event.shiftKey && document.activeElement === last) {
+              event.preventDefault();
+              first.focus();
+            }
+          });
         $('syncBtn').addEventListener('click', () => syncFromServer(false));
         $('syncBtn2').addEventListener('click', () => syncFromServer(false));
+        if ($('measureCopy')) $('measureCopy').addEventListener('click', copyMeasureLog);
         $('exportBtn').addEventListener('click', exportBackup);
         $('importFile').addEventListener('change', importBackup);
         $('restoreFile').addEventListener('change', startRestore);
@@ -6034,7 +6092,10 @@
         showAuthError('');
         try {
           if (authMode === 'signin') await fbAuth.signInWithEmailAndPassword(email, password);
-          else await fbAuth.createUserWithEmailAndPassword(email, password);
+          else {
+            await fbAuth.createUserWithEmailAndPassword(email, password);
+            logEvent('account_created', { method: 'password' });
+          }
           $('authPassword').value = '';
         } catch (error) {
           showAuthError(authErrorText(error));
@@ -6047,7 +6108,9 @@
         const provider = new firebase.auth.GoogleAuthProvider();
         showAuthError('');
         try {
-          await fbAuth.signInWithPopup(provider);
+          const cred = await fbAuth.signInWithPopup(provider);
+          if (cred && cred.additionalUserInfo && cred.additionalUserInfo.isNewUser)
+            logEvent('account_created', { method: 'google' });
         } catch (error) {
           showAuthError(authErrorText(error));
         }
@@ -6066,6 +6129,7 @@
         $('appMain').inert = locked;
       }
       function showStartGate() {
+        logEvent('onboarding_step', { step: 0 });
         $('startGate').hidden = false;
         $('appSidebar').inert = true;
         $('appMain').inert = true;
@@ -6078,6 +6142,7 @@
         data.settings.name = startName;
         data.settings.prayerMode = ['five', 'day', 'none'].includes(startMode) ? startMode : 'five';
         proudDirty = false;
+        logEvent('onboarding_step', { step: 1, choice: useTemplate ? 'template' : 'empty' });
         $('startGate').hidden = true;
         $('appSidebar').inert = false;
         $('appMain').inert = false;
@@ -6481,5 +6546,123 @@
     if (menu && !menu.hidden) place();
   });
 })();</script>
+  <style id="touch-targets">
+    /* The avatar and the theme button drew at 38 and 34px, under the 44px target the spec
+       asks for. The look sheet sits inside the body, so this block comes after it and wins
+       without !important. */
+    @media (max-width: 899px) {
+      .headerTools .avatar {
+        inline-size: 44px;
+        block-size: 44px;
+      }
+      .headerTools .iconbtn {
+        min-inline-size: 44px;
+        min-block-size: 44px;
+      }
+    }
+  </style>
+      <div id="settingsSheet" class="sheet" hidden>
+        <div class="sheetBackdrop" data-close-sheet></div>
+        <div class="sheetPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+          <div class="sheetHead">
+            <h2 id="settingsTitle">Settings</h2>
+            <button class="iconbtn" id="settingsClose" type="button" aria-label="Close">✕</button>
+          </div>
+          <div id="settings" class="sheetBody">
+        <div class="grid grid2">
+          <div class="card">
+            <h2>Preferences</h2>
+            <div class="form">
+              <label>Your name<input id="nameInput" maxlength="120" /></label
+              ><label
+                >Prayer tracking<select id="prayerModeSelect">
+                  <option value="five">The five prayers</option>
+                  <option value="day">My day's prayers</option>
+                  <option value="none">No prayer tracking</option>
+                </select></label
+              ><label
+                >Theme<select id="themeSelect">
+                  <option value="system">System</option>
+                  <option value="light">Light</option>
+                  <option value="dark">Dark</option>
+                </select></label
+              >
+              <div class="settingsRow">
+                <span>Language</span>
+                <div
+                  id="languageSwitch"
+                  class="langGroup"
+                  role="group"
+                  aria-label="App language"
+                  dir="ltr"
+                >
+                  <button
+                    type="button"
+                    class="secondary"
+                    data-language="ar"
+                    lang="ar"
+                    aria-label="العربي"
+                  >
+                    AR</button
+                  ><button
+                    type="button"
+                    class="secondary"
+                    data-language="en"
+                    lang="en"
+                    aria-label="English"
+                  >
+                    EN
+                  </button>
+                </div>
+              </div>
+              <button class="primary" id="saveSettingsBtn">Save settings</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Account</h2>
+            <p class="muted">
+              Your tracker data lives in your own Firebase account and syncs across devices.
+            </p>
+            <div class="settingsRow"><span>Signed in as</span><b id="accountEmail" dir="ltr"></b></div>
+            <div id="connectionStatus" class="settingsRow syncing">Loading your data...</div>
+            <div class="actions space-before-md">
+              <button class="secondary" id="syncBtn" title="Sync">↻ Sync</button
+              ><button class="secondary" id="syncBtn2">Sync now</button
+              ><button class="secondary" id="exportBtn">Export backup</button
+              ><label class="secondary" style="cursor: pointer"
+                >Import backup<input
+                  class="file"
+                  type="file"
+                  id="importFile"
+                  accept="application/json"
+              /></label>
+              <label class="secondary danger" style="cursor: pointer"
+                >Replace everything from a backup…<input
+                  class="file"
+                  type="file"
+                  id="restoreFile"
+                  accept="application/json"
+              /></label>
+            </div>
+            <div class="actions space-before-md">
+              <button class="secondary" id="signOutBtn">Sign out</button>
+            </div>
+          </div>
+          <div class="card" id="measureCard">
+            <h2>What this app measures</h2>
+            <p class="muted small">
+              Six events, kept on this device only: the onboarding step, a habit created (and
+              whether it carries a cue), the first value you log and how many seconds it took, the
+              tab you open, an account created, and a journal entry saved. No habit names, no
+              journal text, no names.
+            </p>
+            <div class="settingsRow">
+              <span id="measureCount">No events yet</span>
+              <button class="secondary" id="measureCopy" type="button">Copy the log</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
 </body>
 </html>
