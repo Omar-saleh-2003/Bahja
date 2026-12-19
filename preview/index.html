@@ -2944,13 +2944,13 @@
         'Or write your own unit': 'أو اكتب وحدتك',
         'The log is copied, never shown here.': 'السجل بيتنسخ، مش بيتعرض هنا.',
         'The AI is unavailable until the quota resets.':
-          'الذكاء الاصطناعي مش متاح دلوقتي لحد ما الحصة ترجع تاني.',
-        'The AI key was refused. Check the key in config.js.':
-          'مفتاح الذكاء الاصطناعي اترفض. راجع المفتاح في ملف config.js.',
+          'خلصت حصة الذكاء الاصطناعي لليوم. بترجع تاني الصبح بتوقيت القاهرة.',
+        'The AI key was refused. Check the key in Settings.':
+          'مفتاح الذكاء الاصطناعي اترفض. راجعه من الإعدادات.',
         'The AI could not answer just now. Try again in a little while.':
           'الذكاء الاصطناعي ماقدرش يرد دلوقتي. جرّب تاني بعد شوية.',
-        'Add the Gemini key in config.js to use the coach.':
-          'ضيف مفتاح Gemini في ملف config.js عشان تستخدم المدرب.',
+        'Add your Gemini key in Settings to use the coach.':
+          'ضيف مفتاح Gemini من الإعدادات عشان تستخدم المدرب.',
         'Appearance': 'شكل البرنامج',
         'How the app runs': 'التشغيل',
         'Account and sync': 'الحساب والمزامنة',
@@ -2983,8 +2983,25 @@
         "The coach reads today's habits, prayer check-in, mood and your last five entries, and only when you ask.":
           'المدرّب بيقرا عادات النهارده ومتابعة الصلاة والمزاج وآخر خمس يوميات، وبيحصل ده بس لما تطلبه.',
         'Your coach is reviewing what you chose to share...': 'المدرّب بيراجع اللي اخترت تشاركه...',
-        'Add the Gemini key in config.js and the recording turns into text here.':
-          'حط مفتاح جيميني في config.js والتسجيل هيتحول هنا لنص.',
+        'Add your Gemini key in Settings and the recording turns into text here.':
+          'حط مفتاح Gemini من الإعدادات والتسجيل هيتحول هنا لنص.',
+        'AI coach': 'المدرب الذكي',
+        'Gemini key': 'مفتاح Gemini',
+        'Paste the key here. It starts with AQ. or AIza.':
+          'الصق المفتاح هنا. بيبدأ بـ AQ أو AIza',
+        'Save the key': 'احفظ المفتاح',
+        'Clear the key': 'امسح المفتاح',
+        'Saved on this device only. The browser and the app each keep their own, so paste it once in each.':
+          'محفوظ على الجهاز ده بس. البراوزر والأبليكيشن كل واحد ليه مفتاحه، فحطه مرة في كل واحد.',
+        'No key saved yet. The coach and the recording stay off until you add one.':
+          'مفيش مفتاح محفوظ. المدرب والتسجيل مش هيشتغلوا غير لما تحط مفتاح.',
+        'A key is saved on this device.': 'فيه مفتاح محفوظ على الجهاز ده.',
+        'Key saved.': 'المفتاح اتحفظ.',
+        'Key cleared.': 'المفتاح اتمسح.',
+        'Paste the key first.': 'الصق المفتاح الأول.',
+        'Could not save the key on this device.': 'مقدرناش نحفظ المفتاح على الجهاز.',
+        'Key saved': 'مفتاح محفوظ',
+        'No key': 'مفيش مفتاح',
         'Turning the recording into text...': 'بحوّل التسجيل لنص...',
         'The recording is in the entry as text. Save it when you are ready.':
           'التسجيل بقى نص جوه اليومية. احفظها لما تكون جاهز.',
@@ -3957,8 +3974,18 @@
       const charBucket = (length) =>
         length === 0 ? '0' : length <= 140 ? '1-140' : length <= 500 ? '141-500' : '500+';
 
-      // The AI key lives in config.js beside this file, never in here: swap the file, no rebuild.
-      const aiKey = () => String((window.BAHJA_AI && window.BAHJA_AI.geminiKey) || '').trim();
+      // The key is typed once on the device and kept on the device. It never goes into a published
+      // file and never into the synced data. config.js stays as a fallback for anyone who has one.
+      const AI_KEY_STORE = 'bahja.aiKey';
+      const storedAiKey = () => {
+        try {
+          return String(localStorage.getItem(AI_KEY_STORE) || '').trim();
+        } catch (error) {
+          return '';
+        }
+      };
+      const aiKey = () =>
+        String(storedAiKey() || (window.BAHJA_AI && window.BAHJA_AI.geminiKey) || '').trim();
       const aiReady = () => aiKey().length > 0;
       const $ = (id) => document.getElementById(id);
       const localDate = (d) => {
@@ -6642,21 +6669,43 @@
       }
       async function geminiText(parts) {
         const key = aiKey();
-        if (!key) throw localizedError('Add the Gemini key in config.js to use the coach.');
+        if (!key) throw localizedError('Add your Gemini key in Settings to use the coach.');
+        // The key rides in a header, not in the URL: it stays out of the address bar, the history
+        // and any network log. The API answers the preflight for x-goog-api-key.
         const res = await fetch(
-          'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=' +
-            encodeURIComponent(key),
-          { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts }] }) },
+          'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+            body: JSON.stringify({ contents: [{ parts }] }),
+          },
         );
+        const raw = await res.text();
+        let body = {};
+        try {
+          body = JSON.parse(raw || '{}');
+        } catch (error) {
+          body = {};
+        }
         if (!res.ok) {
+          const failure = (body && body.error) || {};
+          const reason = String(failure.status || '');
+          const message = String(failure.message || '');
+          const details = failure.details || [];
+          const keyRefused =
+            res.status === 401 ||
+            res.status === 403 ||
+            reason === 'UNAUTHENTICATED' ||
+            reason === 'PERMISSION_DENIED' ||
+            reason === 'API_KEY_INVALID' ||
+            /API key not valid/i.test(message) ||
+            details.some((detail) => detail && detail.reason === 'API_KEY_INVALID');
           // A quota answer is the one error a person will actually meet: say it in Arabic, in one
           // line, instead of handing him Google's English paragraph about rate limits.
           if (res.status === 429) throw localizedError('The AI is unavailable until the quota resets.');
-          if (res.status === 401 || res.status === 403)
-            throw localizedError('The AI key was refused. Check the key in config.js.');
+          if (keyRefused) throw localizedError('The AI key was refused. Check the key in Settings.');
           throw localizedError('The AI could not answer just now. Try again in a little while.');
         }
-        const body = await res.json();
         return ((body.candidates || [])[0]?.content?.parts || []).map((part) => part.text || '').join('').trim();
       }
       function blobBase64(blob) {
@@ -6672,7 +6721,7 @@
       async function transcribeRecording() {
         if (!recordedBlob) return;
         if (!aiReady()) {
-          setRecordingStatus('Add the Gemini key in config.js and the recording turns into text here.');
+          setRecordingStatus('Add your Gemini key in Settings and the recording turns into text here.');
           return;
         }
         setRecordingStatus('Turning the recording into text...');
@@ -7326,7 +7375,21 @@
             t(data.settings.theme === 'dark' ? 'Dark' : data.settings.theme === 'light' ? 'Light' : 'System'),
         );
         put('account', currentUser ? t('Synced with your account') : t('On this device only'));
+        put('ai', storedAiKey() ? t('Key saved') : t('No key'));
         put('backup', t('A backup keeps everything in one file you own'));
+      }
+      // What the AI field says when it is empty, saved, or just cleared.
+      function renderAiKeyState() {
+        const saved = storedAiKey().length > 0;
+        const row = $('aiKeyState');
+        if (row)
+          row.textContent = t(
+            saved
+              ? 'A key is saved on this device.'
+              : 'No key saved yet. The coach and the recording stay off until you add one.',
+          );
+        const input = $('aiKeyInput');
+        if (input) input.placeholder = saved ? '••••••••' : 'AQ… / AIza…';
       }
       function openSettingsSheet() {
         const sheet = $('settingsSheet');
@@ -7335,6 +7398,7 @@
         setAppInert(true);
         openSettingsGroup(null);
         renderSettingsGroups();
+        renderAiKeyState();
         updateMeasureRow();
         const close = $('settingsClose');
         if (close) close.focus();
@@ -7810,6 +7874,36 @@
           persist();
           toast(t('Settings saved'));
         });
+        // The key is typed here and stays here: localStorage only, never data.settings, which syncs.
+        if ($('aiKeySave'))
+          $('aiKeySave').addEventListener('click', () => {
+            const value = String($('aiKeyInput').value || '').trim();
+            if (!value) {
+              toast(t('Paste the key first.'));
+              return;
+            }
+            try {
+              localStorage.setItem(AI_KEY_STORE, value);
+            } catch (error) {
+              toast(t('Could not save the key on this device.'));
+              return;
+            }
+            $('aiKeyInput').value = '';
+            renderAiKeyState();
+            renderSettingsGroups();
+            toast(t('Key saved.'));
+          });
+        if ($('aiKeyClear'))
+          $('aiKeyClear').addEventListener('click', () => {
+            try {
+              localStorage.removeItem(AI_KEY_STORE);
+            } catch (error) {}
+            $('aiKeyInput').value = '';
+            renderAiKeyState();
+            renderSettingsGroups();
+            toast(t('Key cleared.'));
+          });
+        renderAiKeyState();
         window.addEventListener('online', () => {
           if (!currentUser) return;
           setConnection('Saving changes...', 'syncing');
@@ -9094,6 +9188,25 @@
                   <div id="measureDetail" class="measureDetail" hidden></div>
                 </div>
                 <div class="signOutRow signOutInside"><span><b>Sign out</b><small>This device forgets the account. Your data stays in it.</small></span><button class="secondary dangerBtn" id="signOutBtn">Sign out</button></div>
+              </div>
+            </section>
+            <section class="settingsGroup" data-group="ai">
+              <button class="groupRow" type="button" aria-expanded="false" aria-controls="group-ai">
+                <span class="groupName">AI coach</span>
+                <span class="groupValue" id="groupValue-ai"></span>
+                <span class="groupChevron" aria-hidden="true">‹</span>
+              </button>
+              <div class="groupBody" id="group-ai" hidden>
+                <div class="form">
+                  <label>Gemini key<input id="aiKeyInput" type="password" dir="ltr" autocomplete="off" spellcheck="false" placeholder="AQ… / AIza…" /></label>
+                </div>
+                <p class="muted small">Paste the key here. It starts with AQ. or AIza.</p>
+                <p class="muted small">Saved on this device only. The browser and the app each keep their own, so paste it once in each.</p>
+                <div class="actions space-before-md">
+                  <button class="secondary" id="aiKeySave" type="button">Save the key</button>
+                  <button class="secondary dangerBtn" id="aiKeyClear" type="button">Clear the key</button>
+                </div>
+                <div class="settingsRow" id="aiKeyState"></div>
               </div>
             </section>
             <section class="settingsGroup" data-group="backup">
