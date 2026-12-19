@@ -2983,8 +2983,6 @@
         "The coach reads today's habits, prayer check-in, mood and your last five entries, and only when you ask.":
           'المدرّب بيقرا عادات النهارده ومتابعة الصلاة والمزاج وآخر خمس يوميات، وبيحصل ده بس لما تطلبه.',
         'Your coach is reviewing what you chose to share...': 'المدرّب بيراجع اللي اخترت تشاركه...',
-        'Add your Gemini key in Settings and the recording turns into text here.':
-          'حط مفتاح Gemini من الإعدادات والتسجيل هيتحول هنا لنص.',
         'AI coach': 'المدرب الذكي',
         'Gemini key': 'مفتاح Gemini',
         'Paste the key here. It starts with AQ. or AIza.':
@@ -3002,6 +3000,8 @@
         'Could not save the key on this device.': 'مقدرناش نحفظ المفتاح على الجهاز.',
         'Key saved': 'مفتاح محفوظ',
         'No key': 'مفيش مفتاح',
+        'Add your Gemini key in Settings and the recording turns into text here.':
+          'حط مفتاح Gemini من الإعدادات والتسجيل هيتحول هنا لنص.',
         'Turning the recording into text...': 'بحوّل التسجيل لنص...',
         'The recording is in the entry as text. Save it when you are ready.':
           'التسجيل بقى نص جوه اليومية. احفظها لما تكون جاهز.',
@@ -3134,6 +3134,11 @@
         'No prayer left today': 'مفيش صلاة باقية النهارده',
         'Not prayed yet': 'لسه ما صليتش',
         'Prayed {0} of {1}': 'صليت {0} من {1}',
+        'left': 'فاضل',
+        'none left': 'مفيش باقي',
+        'all of them': 'كلهم',
+        'Done': 'خلصت',
+        'None': 'مفيش',
         'Prayers left one': 'باقي صلاة واحدة',
         'Prayers left two': 'باقي صلاتين',
         'Prayers left three': 'باقي تلات صلوات',
@@ -3643,6 +3648,11 @@
         'Of five prayers': 'of five prayers',
         'Of three prayers': 'of three prayers',
         'Prayers all done': 'All prayers logged today',
+        left: 'left',
+        'none left': 'none left',
+        'all of them': 'all of them',
+        Done: 'Done',
+        None: 'None',
         'Prayers left one': 'One prayer left',
         'Prayers left two': 'Two prayers left',
         'Prayers left three': 'Three prayers left',
@@ -3679,7 +3689,11 @@
       const isArabic = () => lang === 'ar';
       const t = (key, ...args) => {
         const dict = isArabic() ? AR : EN;
-        const pattern = Object.hasOwn(dict, key) ? dict[key] : key;
+        // An imported backup can carry a habit whose category or unit this build does not know.
+        // The lookup used to hand that undefined straight to .replace, which killed the whole
+        // screen mid-render; an unknown label now reads as the raw value, or as nothing.
+        const label = typeof key === 'string' ? key : key == null ? '' : String(key);
+        const pattern = Object.hasOwn(dict, label) ? dict[label] : label;
         return pattern.replace(/\{(\d+)\}/g, (match, i) =>
           Number(i) < args.length ? isolateMixedValue(args[Number(i)]) : match,
         );
@@ -5273,9 +5287,8 @@
           <div class="prayerHero${nightNow() ? ' night' : ''}">
             <div class="prayerSun" aria-hidden="true">${nightNow() ? BAHJA_ART.moon : BAHJA_ART.sun}</div>
             <div class="prayerHeroLabel">${esc(t('Prayer check-in'))}</div>
-            <button type="button" class="prayerHeroLead" data-prayer-open="${esc(prayerNow().next)}" aria-label="${esc(t('Next'))}: ${esc(t(prayerNow().next))} ${esc(timeOf(nextAt))}">${esc(t('Next'))}: ${esc(t(prayerNow().next))} ${esc(timeOf(nextAt))}</button>
-            <p class="prayerHeroCount">${esc(leftUntil(nextAt))}</p>
-            <p class="prayerHeroTally">${esc(prayed ? t('Prayed {0} of {1}', num(prayed), num(list.length)) : t('Not prayed yet'))} · ${esc(t(leftKey))}</p>
+            <h2 class="prayerHeroValue${remaining ? '' : ' is-word'}"><b>${remaining ? esc(num(remaining)) : esc(t(prayed === list.length ? 'Done' : 'None'))}</b><span>${esc(t(remaining ? 'left' : prayed === list.length ? 'all of them' : 'none left'))}</span></h2>
+            <button type="button" class="prayerHeroNext" data-prayer-open="${esc(prayerNow().next)}" aria-label="${esc(t('Next'))}: ${esc(t(prayerNow().next))} ${esc(timeOf(nextAt))} ${esc(leftUntil(nextAt))}"><b>${esc(t(prayerNow().next))} ${esc(timeOf(nextAt))}</b><span>${esc(leftUntil(nextAt))}</span></button>
             <div class="prayerProgress" aria-hidden="true">${states.map((state) => `<i class="${state.bar}"></i>`).join('')}</div>
           </div>
           <div class="prayerRingRow" role="group" aria-label="${esc(t('Prayer check-in'))}">
@@ -5865,6 +5878,13 @@
         document.querySelectorAll('[data-toggle-habit="' + id + '"]').forEach((button) => {
           button.classList.toggle('done', done);
           button.setAttribute('aria-pressed', String(done));
+          // Ticking is the one motion on this screen: 200ms standard easing, which is the duration
+          // Material names for selection controls. Under reduced motion the tick simply appears.
+          if (!calmMotion())
+            button.animate([{ transform: 'scale(0.86)' }, { transform: 'scale(1)' }], {
+              duration: 200,
+              easing: 'cubic-bezier(0.2,0,0,1)',
+            });
           const row = button.parentElement;
           const label = row && row.querySelector('.grow b');
           if (label) label.classList.toggle('doneText', done);
@@ -7306,7 +7326,7 @@
       // The settings screen is six groups, one open at a time. A closed row carries a real fact
       // from the app, and where the honest fact is that nothing exists yet it offers the action
       // instead of reporting the absence.
-      const SETTINGS_GROUPS = ['you', 'day', 'habits', 'look', 'account', 'backup'];
+      const SETTINGS_GROUPS = ['you', 'day', 'habits', 'look', 'account', 'ai', 'backup'];
       const calmMotion = () =>
         Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
       function openSettingsGroup(key) {
@@ -7317,19 +7337,31 @@
           const body = section.querySelector('.groupBody');
           const open = group === key;
           row.setAttribute('aria-expanded', String(open));
-          if (open && body.hidden) {
+          // A close that is still running finishes after the group was reopened and hides the
+          // body it was just asked to show: the row reads open and the panel stays shut, which
+          // reads as a dead group. Every state change cancels the animation it replaces, and a
+          // close only hides the body if it is still the animation in charge.
+          if (body.__groupAnim) {
+            body.__groupAnim.cancel();
+            body.__groupAnim = null;
+          }
+          if (open) {
             body.hidden = false;
             if (!calmMotion()) {
               const height = body.scrollHeight;
-              body.animate(
+              const anim = body.animate(
                 [
                   { height: '0px', opacity: 0 },
                   { height: height + 'px', opacity: 1 },
                 ],
                 { duration: 300, easing: 'cubic-bezier(0.05,0.7,0.1,1)' },
               );
+              body.__groupAnim = anim;
+              anim.onfinish = () => {
+                if (body.__groupAnim === anim) body.__groupAnim = null;
+              };
             }
-          } else if (!open && !body.hidden) {
+          } else if (!body.hidden) {
             if (!calmMotion()) {
               const height = body.scrollHeight;
               const anim = body.animate(
@@ -7339,7 +7371,10 @@
                 ],
                 { duration: 250, easing: 'cubic-bezier(0.3,0,0.8,0.15)' },
               );
+              body.__groupAnim = anim;
               anim.onfinish = () => {
+                if (body.__groupAnim !== anim) return;
+                body.__groupAnim = null;
                 body.hidden = true;
               };
             } else {
@@ -9950,23 +9985,66 @@ input,select,textarea,.secondary,.primary{min-height:44px}
       letter-spacing: -0.2px;
       font-variant-numeric: tabular-nums;
     }
-    #today .prayerHeroCount {
-      margin: 0;
+    /* The numeral is the anchor of the card: the count of prayers still ahead, on the display
+       step, with its word beside it at a size that does not compete. */
+    #today .prayerHero h2.prayerHeroValue,
+    html[lang='ar'] #today .prayerHero h2.prayerHeroValue {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      margin: 2px 0 0;
+      font-size: var(--fs-display);
+      line-height: var(--lh-display);
+      font-weight: 800;
+      letter-spacing: -1px;
+      font-variant-numeric: tabular-nums;
+    }
+    #today .prayerHero h2.prayerHeroValue b {
+      font-size: 1em;
+      line-height: 1;
+      font-weight: 800;
+    }
+    #today .prayerHero h2.prayerHeroValue span {
+      font-size: var(--fs-body);
+      line-height: var(--lh-body);
+      font-weight: 600;
+      letter-spacing: 0;
+      opacity: 0.86;
+      white-space: nowrap;
+    }
+    #today .prayerHero h2.prayerHeroValue.is-word b {
+      font-size: 0.74em;
+      letter-spacing: -0.5px;
+    }
+    /* The next prayer and the countdown are the second line, on the title3 step, one line at
+       320: the prayer and its time in the title3 weight, the countdown beside it a step down. */
+    #today .prayerHeroNext {
+      display: flex;
+      align-items: baseline;
+      gap: 6px;
+      flex-wrap: nowrap;
+      white-space: nowrap;
+      margin: 2px 0 0;
+      padding: 0;
+      border: 0;
+      background: none;
+      color: inherit;
+      font-family: inherit;
+      text-align: start;
+      cursor: pointer;
       font-size: var(--fs-title3);
       line-height: var(--lh-title3);
       font-weight: 600;
       font-variant-numeric: tabular-nums;
-      opacity: 0.94;
     }
-    #today .prayerHeroTally {
-      margin: var(--sp-1) 0 0;
+    #today .prayerHeroNext b {
+      font-weight: 600;
+    }
+    #today .prayerHeroNext span {
       font-size: var(--fs-subhead);
       line-height: var(--lh-subhead);
-      font-variant-numeric: tabular-nums;
-      opacity: 0.92;
-    }
-    #today .prayerHeroTally b {
-      font-weight: 700;
+      font-weight: 500;
+      opacity: 0.84;
     }
     /* One bar per prayer, four states: prayed, open now, still to come, gone. */
     #today .prayerProgress {
@@ -10572,6 +10650,23 @@ input,select,textarea,.secondary,.primary{min-height:44px}
        L5 window -> no container, 12/16 caption */
     #today .prayerHero {
       box-shadow: var(--shadow-hero);
+    }
+    /* The hero is the widest thing on the screen. On a phone it runs edge to edge and its own
+       16px internal padding stays exactly as it was, so the text does not move relative to the
+       card; the cards below stay inset, so the descent still reads. On a desktop the page is a
+       sidebar plus a content column, and full-bleed there means the card spans the content
+       column edge to edge, from the column's left edge to its right edge: it never runs under
+       the sidebar and never across the viewport. */
+    @media (max-width: 899px) {
+      #today .prayerHero {
+        margin-inline: -30px;
+      }
+    }
+    @media (min-width: 900px) {
+      #today .prayerHero {
+        grid-column: 1 / -1;
+        margin-inline: 0;
+      }
     }
     #today .streakBlock {
       box-shadow: var(--shadow-card);
