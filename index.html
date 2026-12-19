@@ -7004,6 +7004,79 @@
           return null;
         }
       }
+      // Moving the setup into an account happens once, at one known point, as a merge of the
+      // account's own state and what the setup produced. The device copy is dropped only after
+      // the merged state is on disk, so a reload, a second auth callback or a save that fails
+      // cannot lose the habits somebody chose before they signed up.
+      const PENDING_APPLIED_KEY = LOCAL_KEY + ':pendingApplied';
+      function pendingAppliedFor() {
+        try {
+          return localStorage.getItem(PENDING_APPLIED_KEY) || '';
+        } catch (error) {
+          return '';
+        }
+      }
+      function markPendingApplied(uid) {
+        try {
+          localStorage.setItem(PENDING_APPLIED_KEY, uid || '');
+        } catch (error) {}
+      }
+      function takePendingSetup(uid) {
+        const carried = readPendingSetup();
+        if (!carried) return null;
+        // Once this account has taken the setup it is never taken twice, so a reload or a second
+        // sign-in callback cannot duplicate the habits or the first tick.
+        if (uid && (carried.appliedTo === uid || pendingAppliedFor() === uid)) return null;
+        return carried;
+      }
+      function mergeSetupIntoState(base, carried) {
+        const merged = mergeData(base);
+        const setup = mergeData(carried.state);
+        const known = new Set(merged.habits.map((h) => h.id));
+        setup.habits.forEach((h) => {
+          if (!known.has(h.id)) merged.habits.push(h);
+        });
+        Object.entries(setup.tracking || {}).forEach(([day, rows]) => {
+          merged.tracking[day] = { ...(merged.tracking[day] || {}) };
+          Object.entries(rows || {}).forEach(([id, value]) => {
+            // A day the account already recorded is left alone; the setup only fills gaps.
+            if (!merged.tracking[day][id]) merged.tracking[day][id] = value;
+          });
+        });
+        if (!merged.settings.name && setup.settings.name) merged.settings.name = setup.settings.name;
+        if (carried.cues) {
+          const cues = { ...readCues() };
+          Object.entries(carried.cues).forEach(([id, value]) => {
+            cues[id] = { ...(value || {}), ...(cues[id] || {}) };
+          });
+          try {
+            localStorage.setItem(CUES_KEY(), JSON.stringify(cues));
+          } catch (error) {}
+        }
+        return merged;
+      }
+      async function adoptPendingSetup(base) {
+        const uid = currentUser && currentUser.uid;
+        const carried = uid ? takePendingSetup(uid) : null;
+        if (!carried) return base;
+        data = mergeSetupIntoState(base, carried);
+        const savedOnDevice = saveLocal();
+        let savedToAccount = false;
+        if (serverConnected) {
+          try {
+            await persist();
+            savedToAccount = true;
+          } catch (error) {
+            savedToAccount = false;
+          }
+        }
+        // Only once a copy holds the merged state is the device copy of the setup dropped.
+        if (savedOnDevice || savedToAccount) {
+          markPendingApplied(uid);
+          savePendingSetup(null);
+        }
+        return data;
+      }
       const ONBOARD_KEY = () => LOCAL_KEY + ':onboarded';
       const onboarded = () => {
         try {
@@ -7268,7 +7341,8 @@
           noteLocalChange();
         }
         if (!hadLocal && carried) clearOnboarded();
-        if (carried) savePendingSetup(null);
+        // The device copy is not dropped here any more. The account's own state has not loaded
+        // yet, so clearing it at this point is what could lose the setup for good.
         pendingSetup = null;
         loadConflicts();
         try {
@@ -7301,8 +7375,9 @@
           }
           if (loaded.fresh) {
             serverConnected = true;
+            const adopted = await adoptPendingSetup(data);
             render();
-            if (data.habits.length) {
+            if (adopted.habits.length) {
               // Habits came in from the device: save them up instead of asking for a setup the
               // person has already done.
               persist();
@@ -7312,8 +7387,8 @@
             showStartGate();
             return;
           }
-          data = loaded.state;
           serverConnected = true;
+          data = await adoptPendingSetup(loaded.state);
           proudDirty = false;
           // A Google account already carries the person's name, so the app greets them with it
           // instead of asking again. Only when the account has none is the setup name used.
