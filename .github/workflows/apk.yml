@@ -273,7 +273,7 @@ jobs:
                           }
                           /* Anything else (blob: and friends) has to come from the page itself. */
                           injectBridgeCall("window.__nativeSaveBlob && window.__nativeSaveBlob("
-                                  + "JSON.stringify(" + """ + url.replace(""", "") + """ + "))");
+                                  + org.json.JSONObject.quote(url) + ")");
                       }
                   });
 
