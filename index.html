@@ -3288,6 +3288,11 @@
         'Any time': 'أي وقت',
         'No cue': 'من غير إشارة',
         'Setup step': 'خطوة الإعداد',
+        Other: 'حاجة تانية',
+        'one habit': 'عادة واحدة',
+        'two habits': 'عادتين',
+        '{0} habits': '{0} عادات',
+        '{0} habit': '{0} عادة',
         'Habit added': 'عادة اتضافت',
         'First tick': 'أول تعليم',
         'Tab opened': 'تاب اتفتح',
@@ -3643,6 +3648,28 @@
         has_audio: 'Voice',
         mood: 'Mood',
       };
+      // A code is fine in the log and wrong on a screen: "habits-2" means nothing to the person
+      // reading their own device. Every value that reaches a screen goes through here, and a
+      // code with no Arabic name falls back to a plain word instead of the raw slug.
+      function habitCountWord(n) {
+        if (n === 1) return t('one habit');
+        if (n === 2) return t('two habits');
+        if (n >= 3 && n <= 10) return t('{0} habits', num(n));
+        return t('{0} habit', num(n));
+      }
+      function eventValueLabel(value) {
+        if (typeof value === 'number') return num(value);
+        const text = String(value);
+        const counted = /^habits-(\d+)$/.exec(text);
+        if (counted) return habitCountWord(Number(counted[1]));
+        // A number that was stored as text still reads as a number, not as an unknown code.
+        if (/^\d+$/.test(text)) return num(Number(text));
+        if (Object.hasOwn(EVENT_VALUE_LABELS, text)) return t(EVENT_VALUE_LABELS[text]);
+        // Codes that are already dictionary keys, such as the mood words, read as their Arabic.
+        if (Object.hasOwn(isArabic() ? AR : EN, text)) return t(text);
+        // Anything else is an internal slug with no translation: show a word, never the slug.
+        return /^[\x20-\x7e]+$/.test(text) ? t('Other') : text;
+      }
       const sessionId = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       const sessionStart = Date.now();
       const eventsKey = () => LOCAL_KEY + ':events';
@@ -6403,12 +6430,8 @@
             .filter(([, value]) => value !== '' && value !== null && value !== undefined)
             .map(([key, value]) => {
               const shown =
-                value === true
-                  ? t('yes')
-                  : value === false
-                    ? t('no')
-                    : t(EVENT_VALUE_LABELS[value] || String(value));
-              return t(EVENT_FIELD_LABELS[key] || key) + ': ' + shown;
+                value === true ? t('yes') : value === false ? t('no') : eventValueLabel(value);
+              return t(EVENT_FIELD_LABELS[key] || 'Other') + ': ' + shown;
             });
           return parts.join(' · ');
         };
@@ -6416,14 +6439,14 @@
           `<div class="measureTally">${tally
             .map(
               ([name, hits]) =>
-                `<div class="settingsRow"><span>${esc(t(EVENT_LABELS[name] || name))}</span><b>${esc(num(hits))}</b></div>`,
+                `<div class="settingsRow"><span>${esc(t(EVENT_LABELS[name] || 'Other'))}</span><b>${esc(num(hits))}</b></div>`,
             )
             .join('')}</div>` +
           `<p class="muted small space-before">${esc(t('The last five'))}</p>` +
           last
             .map(
               (entry) =>
-                `<div class="settingsRow"><span>${esc(t(EVENT_LABELS[entry.n] || entry.n))} · ${esc(when(entry.at))}</span><b class="muted small">${esc(fieldText(entry))}</b></div>`,
+                `<div class="settingsRow"><span>${esc(t(EVENT_LABELS[entry.n] || 'Other'))} · ${esc(when(entry.at))}</span><b class="muted small">${esc(fieldText(entry))}</b></div>`,
             )
             .join('');
       }
