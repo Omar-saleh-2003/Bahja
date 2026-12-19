@@ -7365,10 +7365,11 @@
             setConnection('No data yet', 'connected');
             return;
           }
-          // Signed out, setup done, and nothing on the device: say that. Leaving the row on the
-          // markup's own "Loading your data..." is the worst answer, because it asks a person to
-          // wait for something that is not coming.
-          setConnection('No data yet', 'connected');
+          // Signed out, setup done, and nothing on the device: the sign-in screen is what shows,
+          // so the row says what signing in is for. Leaving the row on the markup's own "Loading
+          // your data..." is the worst answer, because it asks a person to wait for something
+          // that is not coming.
+          setConnection('Sign in to sync your data.', 'disconnected');
           return;
         }
         // A device that was used before this account existed keeps its tracker under the plain
