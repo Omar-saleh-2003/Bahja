@@ -832,6 +832,7 @@ jobs:
         run: |
           set -euo pipefail
           A=app/src/main/assets
+          cp app-build.html index.html
           cp index.html firebase-config.js sw.js manifest.json offline.html "$A"/
           cp icon-192.png icon-512.png maskable-512.png "$A"/
           mkdir -p "$A/firebase-sdk"
