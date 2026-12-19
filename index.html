@@ -3288,6 +3288,7 @@
         'Any time': 'أي وقت',
         'No cue': 'من غير إشارة',
         'Setup step': 'خطوة الإعداد',
+        of: 'من',
         Other: 'حاجة تانية',
         'one habit': 'عادة واحدة',
         'two habits': 'عادتين',
@@ -5232,9 +5233,11 @@
         const now = new Date(),
           y = now.getFullYear(),
           m = now.getMonth(),
-          first = new Date(y, m, 1).getDay(),
+          // The month grid starts on Saturday, the same day the week tab and the tracker count
+          // from, so a row of the calendar is the same week the rest of the app reports.
+          first = (new Date(y, m, 1).getDay() + 1) % 7,
           days = new Date(y, m + 1, 0).getDate();
-        const labels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+        const labels = ['Sat', 'Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri']
           .map((x) => `<div class="calendarHead">${esc(t(x))}</div>`)
           .join('');
         $('calendarGrid').innerHTML =
@@ -5340,7 +5343,7 @@
         $('goalsGrid').innerHTML = goals
           .map(
             (goal) =>
-              `<div class="card goalCard"><div class="entryHead"><b>${esc(t(goal.name))}</b><bdi class="digits" dir="ltr">${num(goal.value)}/${num(goal.target)}</bdi></div><div class="bar"><i style="width:${goal.pct}%"></i></div><p class="muted small">${esc(goal.value >= goal.target ? t('Done for this week') : t('This week · {0} to go', num(goal.target - goal.value)))}</p></div>`,
+              `<div class="card goalCard"><div class="entryHead"><b>${esc(t(goal.name))}</b><bdi class="digits">${num(goal.value)} ${esc(t('of'))} ${num(goal.target)}</bdi></div><div class="bar"><i style="width:${goal.pct}%"></i></div><p class="muted small">${esc(goal.value >= goal.target ? t('Done for this week') : t('This week · {0} to go', num(goal.target - goal.value)))}</p></div>`,
           )
           .join('');
       }
@@ -5416,9 +5419,9 @@
         return `<div class="card">
           <h3>${esc(t('Last 28 days'))}</h3>
           ${row('Average completion', percent(avg))}
-          ${row('Days at 70% or more', num(good) + ' / ' + num(days.length))}
-          ${best ? row('Strongest habit', esc(t(best.name)) + ' · ' + num(score(best)) + ' / ' + num(days.length)) : ''}
-          ${weakest && weakest !== best ? row('Weakest habit', esc(t(weakest.name)) + ' · ' + num(score(weakest)) + ' / ' + num(days.length)) : ''}
+          ${row('Days at 70% or more', num(good) + ' ' + esc(t('of')) + ' ' + num(days.length))}
+          ${best ? row('Strongest habit', esc(t(best.name)) + ' · ' + num(score(best)) + ' ' + esc(t('of')) + ' ' + num(days.length)) : ''}
+          ${weakest && weakest !== best ? row('Weakest habit', esc(t(weakest.name)) + ' · ' + num(score(weakest)) + ' ' + esc(t('of')) + ' ' + num(days.length)) : ''}
           <p class="muted small">${esc(t('A month is long enough to show a direction, and short enough to still change it.'))}</p>
         </div>`;
       }
@@ -5454,10 +5457,10 @@
             <label class="muted small" for="habitPickSelect">${esc(t('Habit'))}</label>
             <select id="habitPickSelect">${habits.map((h) => `<option value="${esc(h.id)}"${h.id === habit.id ? ' selected' : ''}>${esc(t(h.name))}</option>`).join('')}</select>
           </div>
-          <div class="habitBars" role="img" aria-label="${esc(t('{0} completions in the last 8 weeks', num(total)))}">
+          <div class="habitBars" dir="ltr" role="img" aria-label="${esc(t('{0} completions in the last 8 weeks', num(total)))}">
             ${weeks.map((w) => `<span class="${w.done ? 'done' : ''}" style="height:${Math.max(6, Math.round((w.done / max) * 100))}%"></span>`).join('')}
           </div>
-          <div class="habitBarLabels">${weeks.map((w) => `<span>${esc(num(w.done))}</span>`).join('')}</div>
+          <div class="habitBarLabels" dir="ltr">${weeks.map((w) => `<span>${esc(num(w.done))}</span>`).join('')}</div>
           <div class="settingsRow"><span>${esc(t('Current streak'))}</span><b>${esc(num(habitStreak(habit.id)))}</b></div>
           <div class="settingsRow"><span>${esc(t('Done in the last 8 weeks'))}</span><b>${esc(num(total))}</b></div>
           <p class="muted small">${esc(t('Each bar is one week, newest on the right.'))}</p>
@@ -5510,7 +5513,7 @@
             .slice(0, 4)
             .map(
               (h) =>
-                `<div class="settingsRow"><span>${esc(t(h.name))}</span><bdi class="digits" dir="ltr">${num(score(h))}/${num(7)}</bdi></div>`,
+                `<div class="settingsRow"><span>${esc(t(h.name))}</span><bdi class="digits">${num(score(h))} ${esc(t('of'))} ${num(7)}</bdi></div>`,
             )
             .join('') || `<p class="muted">${esc(t('No active habits.'))}</p>`;
         $('focusHabits').innerHTML =
@@ -5519,7 +5522,7 @@
             .reverse()
             .map(
               (h) =>
-                `<div class="settingsRow"><span>${esc(t(h.name))}</span><bdi class="muted digits" dir="ltr">${num(score(h))}/${num(7)}</bdi></div>`,
+                `<div class="settingsRow"><span>${esc(t(h.name))}</span><bdi class="muted digits">${num(score(h))} ${esc(t('of'))} ${num(7)}</bdi></div>`,
             )
             .join('') || `<p class="muted">${esc(t('No active habits.'))}</p>`;
         $('weekChart').innerHTML = dates
@@ -5875,6 +5878,10 @@
           $('journalText').value = '';
           clearAudio();
           renderJournal();
+          // Saving from a form taller than the screen left the new entry just past the bottom
+          // edge, so the only sign it worked was a toast that fades. Put the entry in view.
+          const newestEntry = $('journalEntries')?.querySelector('.entry');
+          if (newestEntry) newestEntry.scrollIntoView({ block: 'center', behavior: 'smooth' });
           logEvent('journal_saved', {
             chars: charBucket(text.length),
             has_audio: Boolean(audio),
@@ -6277,7 +6284,9 @@
           ['weekWeak', worst],
         ]) {
           $(id).textContent = item ? t(item.h.name) : weekText('noRanking');
-          $(id + 'Count').textContent = item ? `${num(item.count)}/${num(habitDays.length)}` : '';
+          $(id + 'Count').textContent = item
+            ? `${num(item.count)} ${t('of')} ${num(habitDays.length)}`
+            : '';
         }
         // One reading is not a trend, and a single number with no line under it invites a
         // conclusion the data cannot carry. Below three readings the card asks for them instead.
@@ -7837,6 +7846,9 @@
       flex-direction: column;
       align-items: flex-start;
       gap: 10px;
+    }
+    .emptyAction[hidden] {
+      display: none;
     }
     .emptyAction p {
       margin: 0;
