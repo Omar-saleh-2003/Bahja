@@ -3287,6 +3287,37 @@
         'After Fajr': 'بعد الفجر',
         'Any time': 'أي وقت',
         'No cue': 'من غير إشارة',
+        'Setup step': 'خطوة الإعداد',
+        'Habit added': 'عادة اتضافت',
+        'First tick': 'أول تعليم',
+        'Tab opened': 'تاب اتفتح',
+        'Account created': 'حساب اتعمل',
+        'Journal saved': 'يومية اتحفظت',
+        'The last five': 'آخر خمسة',
+        Step: 'الخطوة',
+        Choice: 'الاختيار',
+        From: 'من',
+        Habits: 'عادات',
+        'Has a cue': 'معاها إشارة',
+        Kind: 'النوع',
+        Seconds: 'ثواني',
+        Tab: 'التاب',
+        Method: 'الطريقة',
+        Length: 'الطول',
+        Voice: 'صوت',
+        Mood: 'المزاج',
+        yes: 'أيوه',
+        no: 'لأ',
+        Today: 'النهارده',
+        Habit: 'عادة',
+        Prayer: 'صلاة',
+        Template: 'قالب',
+        Form: 'فورم',
+        Empty: 'فاضي',
+        Skipped: 'متخطّي',
+        Password: 'كلمة سر',
+        Google: 'جوجل',
+        'Day streak': 'يوم متتابع',
         'Your habits and today\'s first tick are saved on this device. Create the account and they move into it.':
           'عاداتك وتعليم النهارده محفوظين على الجهاز ده. اعمل الحساب وهما ينتقلوا له.',
         'Continue without an account': 'كمّل من غير حساب',
@@ -3573,6 +3604,45 @@
         journal_saved: ['chars', 'has_audio', 'mood'],
       };
       const EVENTS_MAX = 500;
+      // What the reading screen calls each event and each field. The log itself keeps the short
+      // names so it stays small and comparable.
+      const EVENT_LABELS = {
+        onboarding_step: 'Setup step',
+        habit_created: 'Habit added',
+        first_log: 'First tick',
+        tab_opened: 'Tab opened',
+        account_created: 'Account created',
+        journal_saved: 'Journal saved',
+      };
+      // Event values are short codes, not sentences. They get read by a person too.
+      const EVENT_VALUE_LABELS = {
+        today: 'Today',
+        progress: 'Progress',
+        journal: 'Journal',
+        habits: 'Habits',
+        habit: 'Habit',
+        prayer: 'Prayer',
+        template: 'Template',
+        form: 'Form',
+        empty: 'Empty',
+        skipped: 'Skipped',
+        password: 'Password',
+        google: 'Google',
+      };
+      const EVENT_FIELD_LABELS = {
+        step: 'Step',
+        choice: 'Choice',
+        source: 'From',
+        count: 'Habits',
+        has_cue: 'Has a cue',
+        kind: 'Kind',
+        seconds: 'Seconds',
+        tab: 'Tab',
+        method: 'Method',
+        chars: 'Length',
+        has_audio: 'Voice',
+        mood: 'Mood',
+      };
       const sessionId = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       const sessionStart = Date.now();
       const eventsKey = () => LOCAL_KEY + ':events';
@@ -4931,7 +5001,11 @@
         }
         return run;
       }
+      let streakCache = { key: '', value: 0 };
       function bestStreak() {
+        // Walking every day ever recorded on each render is work that grows with the account.
+        const key = localRevision + '|' + Object.keys(data.tracking).length + '|' + DAY();
+        if (streakCache.key === key) return streakCache.value;
         const days = Object.keys(data.tracking).sort();
         let best = 0;
         let run = 0;
@@ -4946,6 +5020,7 @@
           previous = day;
           if (run > best) best = run;
         }
+        streakCache = { key, value: best };
         return best;
       }
       function toggleSkipDay() {
@@ -6298,8 +6373,59 @@
       function updateMeasureRow() {
         const row = $('measureCount');
         if (!row) return;
-        const count = readEvents().length;
+        const list = readEvents();
+        const count = list.length;
         row.textContent = count ? t('{0} events on this device', num(count)) : t('No events yet');
+        const detail = $('measureDetail');
+        if (!detail) return;
+        if (!count) {
+          detail.innerHTML = '';
+          return;
+        }
+        const names = Object.keys(EVENTS);
+        const tally = names
+          .map((name) => [name, list.filter((entry) => entry && entry.n === name).length])
+          .filter(([, hits]) => hits)
+          .sort((a, b) => b[1] - a[1]);
+        const last = list.slice(-5).reverse();
+        const when = (iso) => {
+          const at = new Date(iso);
+          if (Number.isNaN(at.getTime())) return '';
+          return at.toLocaleString(isArabic() ? 'ar-EG' : 'en-US', {
+            day: 'numeric',
+            month: 'short',
+            hour: '2-digit',
+            minute: '2-digit',
+          });
+        };
+        const fieldText = (entry) => {
+          const parts = Object.entries(entry.p || {})
+            .filter(([, value]) => value !== '' && value !== null && value !== undefined)
+            .map(([key, value]) => {
+              const shown =
+                value === true
+                  ? t('yes')
+                  : value === false
+                    ? t('no')
+                    : t(EVENT_VALUE_LABELS[value] || String(value));
+              return t(EVENT_FIELD_LABELS[key] || key) + ': ' + shown;
+            });
+          return parts.join(' · ');
+        };
+        detail.innerHTML =
+          `<div class="measureTally">${tally
+            .map(
+              ([name, hits]) =>
+                `<div class="settingsRow"><span>${esc(t(EVENT_LABELS[name] || name))}</span><b>${esc(num(hits))}</b></div>`,
+            )
+            .join('')}</div>` +
+          `<p class="muted small space-before">${esc(t('The last five'))}</p>` +
+          last
+            .map(
+              (entry) =>
+                `<div class="settingsRow"><span>${esc(t(EVENT_LABELS[entry.n] || entry.n))} · ${esc(when(entry.at))}</span><b class="muted small">${esc(fieldText(entry))}</b></div>`,
+            )
+            .join('');
       }
       async function copyMeasureLog() {
         const text = JSON.stringify(readEvents(), null, 1);
@@ -7612,6 +7738,7 @@
               <span id="measureCount">No events yet</span>
               <button class="secondary" id="measureCopy" type="button">Copy the log</button>
             </div>
+            <div id="measureDetail" class="measureDetail"></div>
           </div>
         </div>
       </div>
