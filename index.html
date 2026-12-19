@@ -4483,7 +4483,21 @@
         toast(t('Loaded the version from the other device'));
       }
 
+      // An account with no record in it has nothing to call saved. Until the first tick or the
+      // first journal entry, the row says there is nothing here, whatever the write queue
+      // answered: "all changes saved to your account" on an empty account is the same kind of
+      // untrue sentence as the one that lost a journal entry.
+      function hasRecords() {
+        if (!data) return false;
+        if (Object.keys(data.tracking || {}).some((day) => Object.keys(data.tracking[day] || {}).length))
+          return true;
+        if (Array.isArray(data.journal) && data.journal.length) return true;
+        if (Object.keys(data.prayerMarks || {}).length) return true;
+        if (Object.keys(data.reviews || {}).length) return true;
+        return false;
+      }
       function setConnection(key, state, detail) {
+        if (key === 'All changes saved to your account' && !hasRecords()) key = 'No data yet';
         // A held-back change is not saved. While a conflict is pending, no path may report that
         // everything is, whichever one asked: the choice has to be the only thing left to do.
         if (pendingConflicts.size && state === 'connected') {
