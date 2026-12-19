@@ -3210,8 +3210,10 @@
         'Signed in as': 'مسجل دخول كـ',
         'Your tracker data lives in your own Firebase account and syncs across devices.':
           'بياناتك محفوظة في حسابك على Firebase وبتتزامن بين الأجهزة.',
-        'Used the tracker before you made an account? What you wrote then stays on this device.':
-          'استخدمت التطبيق قبل ما تعمل حساب؟ اللي كتبته وقتها بيفضل على الجهاز ده.',
+        'Used the tracker before you made an account? What you wrote then moves into the account you make. If you sign in to an account that already has data, that account stays as it is and what is on this device stays here.':
+          'استخدمت التطبيق قبل ما تعمل حساب؟ اللي كتبته وقتها بينتقل لحسابك لما تعمله. ولو دخلت على حساب فيه بيانات أصلًا، الحساب بيفضل زي ما هو واللي على الجهاز ده بيفضل عليه.',
+        'Your account data did not load. What is on this device still works; Sync tries again.':
+          'بيانات حسابك ماحملتش. اللي على الجهاز ده شغال، وزرار «زامن» بيحاول تاني.',
         'Sign in to sync your data.': 'سجّل الدخول عشان تتزامن بياناتك.',
         'Loading your data...': 'بيحمّل بياناتك…',
         'Synced with your account': 'متزامن مع حسابك',
@@ -4157,6 +4159,14 @@
         return state;
       }
 
+      // A load that never answers leaves the screen on "Loading your data..." with nothing to
+      // press. The device copy is still usable, so the wait is bounded and the app says so.
+      function loadWithLimit(ms = 8000) {
+        return Promise.race([
+          loadUserState(),
+          new Promise((resolve) => setTimeout(() => resolve({ stalled: true }), ms)),
+        ]);
+      }
       async function loadUserState() {
         const ref = userRef();
         const snap = await ref.get();
@@ -7394,7 +7404,21 @@
         }
         setConnection('Loading your data...', 'syncing');
         try {
-          const loaded = await loadUserState();
+          const loaded = await loadWithLimit();
+          if (loaded.stalled) {
+            // Clearing the browser's site data while signed in leaves a signed-in shell with
+            // nothing cached and no answer from the server. The device copy still works, so
+            // the app opens on it and says what happened instead of loading for ever.
+            serverConnected = false;
+            lockApp(false);
+            $('startGate').hidden = true;
+            render();
+            setConnection(
+              'Your account data did not load. What is on this device still works; Sync tries again.',
+              'disconnected',
+            );
+            return;
+          }
           // An account with no data yet takes the device copy first. A device that was used
           // before this account existed keeps its whole tracker locally, so the SDK's own queue
           // is empty: waiting on that queue uploaded nothing and then said the account held
@@ -7435,7 +7459,11 @@
             return;
           }
           serverConnected = true;
-          data = await adoptPendingSetup(loaded.state);
+          // An account that already holds records is what the person came back for, so it is
+          // what shows and what stays. The device's own tracker is not merged into it: two
+          // trackers on one screen, with no way to tell which record came from where, is worse
+          // than a rule that always answers the same way. The device copy is left where it is.
+          data = loaded.state;
           proudDirty = false;
           // A Google account already carries the person's name, so the app greets them with it
           // instead of asking again. Only when the account has none is the setup name used.
@@ -7851,7 +7879,9 @@
               Your tracker data lives in your own Firebase account and syncs across devices.
             </p>
             <p class="muted">
-              Used the tracker before you made an account? What you wrote then stays on this device.
+              Used the tracker before you made an account? What you wrote then moves into the
+              account you make. If you sign in to an account that already has data, that account
+              stays as it is and what is on this device stays here.
             </p>
             <div class="settingsRow"><span>Signed in as</span><b id="accountEmail" dir="ltr"></b></div>
             <div class="actions space-before-md">
