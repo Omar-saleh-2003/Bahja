@@ -6556,14 +6556,26 @@
         });
         return { state: next, counts };
       }
+      // A file that is not a backup is not a network problem. Parsing lives here so both the
+      // import and the full restore say "this file is not a backup" instead of blaming the
+      // connection, which is what a person would otherwise go and check.
+      function parseBackupText(text) {
+        let parsed;
+        try {
+          parsed = JSON.parse(text);
+        } catch (error) {
+          throw localizedError('Invalid backup file.');
+        }
+        if (!parsed || !parsed.habits || !parsed.tracking) throw localizedError('Invalid backup file.');
+        return parsed;
+      }
       function importBackup(event) {
         const file = event.target.files?.[0];
         if (!file) return;
         const reader = new FileReader();
         reader.onload = async () => {
           try {
-            const parsed = JSON.parse(reader.result);
-            if (!parsed.habits || !parsed.tracking) throw localizedError('Invalid backup file.');
+            const parsed = parseBackupText(reader.result);
             const { state: merged, counts } = mergeBackup(data, mergeData(parsed));
             const added = counts.habits + counts.goals + counts.days + counts.entries;
             if (!added) {
@@ -6639,9 +6651,7 @@
           return toast(t('A full restore needs a connection. Connect and try again.'));
         let incoming;
         try {
-          const parsed = JSON.parse(await file.text());
-          if (!parsed.habits || !parsed.tracking) throw localizedError('Invalid backup file.');
-          incoming = mergeData(parsed);
+          incoming = mergeData(parseBackupText(await file.text()));
         } catch (error) {
           return toast(t('Import failed: {0}', genericError(error)));
         }
