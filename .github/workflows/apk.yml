@@ -34,15 +34,22 @@ jobs:
           package com.omarsaleh.lifetracker.v2;
 
           import android.app.Activity;
+          import android.app.DownloadManager;
           import android.content.ActivityNotFoundException;
+          import android.content.ContentValues;
           import android.content.Intent;
           import android.content.res.Configuration;
           import android.graphics.Color;
           import android.net.Uri;
+          import android.provider.MediaStore;
+          import android.util.Base64;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.os.Environment;
           import android.view.View;
           import android.view.ViewGroup;
           import android.view.Window;
+          import android.webkit.DownloadListener;
           import android.webkit.JavascriptInterface;
           import android.webkit.PermissionRequest;
           import android.webkit.ValueCallback;
@@ -53,6 +60,7 @@ jobs:
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
           import android.widget.FrameLayout;
+          import android.widget.Toast;
 
           import com.google.android.gms.auth.api.identity.BeginSignInRequest;
           import com.google.android.gms.auth.api.identity.BeginSignInResult;
@@ -71,6 +79,7 @@ jobs:
 
           import java.io.IOException;
           import java.io.InputStream;
+          import java.io.OutputStream;
           import java.util.HashMap;
           import java.util.Map;
 
@@ -89,6 +98,8 @@ jobs:
               private static final String START_URL = "https://" + ASSET_HOST + "/index.html";
               private static final int FILE_CHOOSER_REQUEST = 4101;
               private static final int GOOGLE_SIGN_IN_REQUEST = 4102;
+              /** The page asked for a file it built in memory and the person is choosing where it goes. */
+              private static final int CREATE_DOC_REQUEST = 4103;
 
               /** Web OAuth client of the Firebase project. The ID token comes back for this audience. */
               private static final String WEB_CLIENT_ID =
@@ -96,6 +107,9 @@ jobs:
 
               private WebView webView;
               private ValueCallback<Uri[]> fileCallback;
+              private byte[] pendingDownloadBytes;
+              private String pendingDownloadName;
+              private String pendingDownloadMime;
 
               private boolean isDark() {
                   int mode = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
@@ -219,6 +233,50 @@ jobs:
 
                   webView.addJavascriptInterface(new NativeBridge(), "AndroidNative");
 
+                  /* A file the page builds in memory (the backup export) arrives as a blob: URL,
+                     and the WebView has no downloader for those: the click is dropped and the
+                     person sees nothing. Blobs are handed over by the bridge script instead, and
+                     this listener covers the files that do have a real address. */
+                  webView.setDownloadListener(new DownloadListener() {
+                      @Override
+                      public void onDownloadStart(String url, String userAgent, String contentDisposition,
+                                                  String mimetype, long contentLength) {
+                          if (url == null) return;
+                          String name = guessDownloadName(url, contentDisposition, mimetype);
+                          if (url.startsWith("data:")) {
+                              try {
+                                  int comma = url.indexOf(',');
+                                  String meta = url.substring(5, comma);
+                                  String payload = url.substring(comma + 1);
+                                  byte[] bytes = meta.contains("base64")
+                                          ? Base64.decode(payload, Base64.DEFAULT)
+                                          : Uri.decode(payload).getBytes("UTF-8");
+                                  saveDownloadBytes(name, mimetype, bytes);
+                              } catch (Throwable ignored) {
+                              }
+                              return;
+                          }
+                          if (url.startsWith("http://") || url.startsWith("https://")) {
+                              try {
+                                  DownloadManager.Request request = new DownloadManager.Request(Uri.parse(url));
+                                  if (mimetype != null && mimetype.length() > 0) request.setMimeType(mimetype);
+                                  request.setNotificationVisibility(
+                                          DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                                  request.setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, name);
+                                  DownloadManager manager = (DownloadManager) getSystemService(DOWNLOAD_SERVICE);
+                                  if (manager != null) {
+                                      manager.enqueue(request);
+                                      return;
+                                  }
+                              } catch (Throwable ignored) {
+                              }
+                          }
+                          /* Anything else (blob: and friends) has to come from the page itself. */
+                          injectBridgeCall("window.__nativeSaveBlob && window.__nativeSaveBlob("
+                                  + "JSON.stringify(" + """ + url.replace(""", "") + """ + "))");
+                      }
+                  });
+
                   webView.loadUrl(START_URL);
               }
 
@@ -233,6 +291,23 @@ jobs:
                           fileCallback.onReceiveValue(result);
                           fileCallback = null;
                       }
+                      return;
+                  }
+                  if (requestCode == CREATE_DOC_REQUEST) {
+                      if (resultCode == Activity.RESULT_OK && data != null && data.getData() != null
+                              && pendingDownloadBytes != null) {
+                          try {
+                              OutputStream out = getContentResolver().openOutputStream(data.getData());
+                              if (out != null) {
+                                  out.write(pendingDownloadBytes);
+                                  out.close();
+                              }
+                          } catch (Throwable ignored) {
+                          }
+                      }
+                      pendingDownloadBytes = null;
+                      pendingDownloadName = null;
+                      pendingDownloadMime = null;
                       return;
                   }
                   if (requestCode == GOOGLE_SIGN_IN_REQUEST) {
@@ -257,8 +332,106 @@ jobs:
                   super.onDestroy();
               }
 
+              /** Where a file from the page goes: Downloads on Android 10+, the system picker below it.
+               *  Neither route needs a storage permission. */
+              private void saveDownloadBytes(String name, String mime, byte[] bytes) {
+                  if (bytes == null) bytes = new byte[0];
+                  if (mime == null || mime.length() == 0) mime = "application/octet-stream";
+                  if (name == null || name.length() == 0) name = "tracker-file";
+                  if (Build.VERSION.SDK_INT >= 29) {
+                      try {
+                          ContentValues values = new ContentValues();
+                          values.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                          values.put(MediaStore.Downloads.MIME_TYPE, mime);
+                          values.put(MediaStore.Downloads.IS_PENDING, 1);
+                          Uri uri = getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
+                          if (uri != null) {
+                              OutputStream out = getContentResolver().openOutputStream(uri);
+                              if (out != null) {
+                                  out.write(bytes);
+                                  out.close();
+                              }
+                              values.clear();
+                              values.put(MediaStore.Downloads.IS_PENDING, 0);
+                              getContentResolver().update(uri, values, null, null);
+                              toastOnUi("Saved to Downloads: " + name);
+                              return;
+                          }
+                      } catch (Throwable ignored) {
+                      }
+                  }
+                  pendingDownloadBytes = bytes;
+                  pendingDownloadName = name;
+                  pendingDownloadMime = mime;
+                  try {
+                      Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                      intent.addCategory(Intent.CATEGORY_OPENABLE);
+                      intent.setType(mime);
+                      intent.putExtra(Intent.EXTRA_TITLE, name);
+                      startActivityForResult(intent, CREATE_DOC_REQUEST);
+                  } catch (Throwable t) {
+                      pendingDownloadBytes = null;
+                  }
+              }
+
+              private void toastOnUi(final String message) {
+                  runOnUiThread(new Runnable() {
+                      public void run() {
+                          Toast.makeText(MainActivity.this, message, Toast.LENGTH_SHORT).show();
+                      }
+                  });
+              }
+
+              private String guessDownloadName(String url, String contentDisposition, String mime) {
+                  String name = null;
+                  if (contentDisposition != null) {
+                      int at = contentDisposition.indexOf("filename=");
+                      if (at >= 0) {
+                          name = contentDisposition.substring(at + 9).replace("\"", "").trim();
+                      }
+                  }
+                  if (name == null || name.length() == 0) {
+                      String path = url == null ? "" : url;
+                      int slash = path.lastIndexOf('/');
+                      if (slash >= 0 && slash + 1 < path.length()) name = path.substring(slash + 1);
+                      int q = name.indexOf('?');
+                      if (q > 0) name = name.substring(0, q);
+                  }
+                  if (name == null || name.length() == 0) {
+                      name = "tracker-file";
+                      if ("application/json".equals(mime)) name += ".json";
+                  }
+                  return name;
+              }
+
+              /** Runs a snippet in the page, for the paths the WebView hands back to JavaScript. */
+              private void injectBridgeCall(final String js) {
+                  runOnUiThread(new Runnable() {
+                      public void run() {
+                          try {
+                              if (webView != null) webView.evaluateJavascript(js, null);
+                          } catch (Throwable ignored) {
+                          }
+                      }
+                  });
+              }
+
               /** Called from the page: the Google button now starts the native account picker. */
               private class NativeBridge {
+                  /** Called from the page: save bytes the page built in memory as a real file. */
+                  @JavascriptInterface
+                  public void saveDownload(final String name, final String mime, final String base64) {
+                      try {
+                          final byte[] bytes = Base64.decode(base64 == null ? "" : base64, Base64.DEFAULT);
+                          runOnUiThread(new Runnable() {
+                              public void run() {
+                                  saveDownloadBytes(name, mime, bytes);
+                              }
+                          });
+                      } catch (Throwable ignored) {
+                      }
+                  }
+
                   @JavascriptInterface
                   public void googleSignIn() {
                       try {
@@ -428,6 +601,52 @@ jobs:
                 say('تعذّر فتح حساب Google. استخدم البريد وكلمة السر.');
               }
             }, true);
+
+            /* The backup export builds the file in memory and clicks a link to it. A WebView
+               cannot download a blob: URL, so that click does nothing at all. Read the blob
+               here and hand the bytes to the app, which saves them where the system sees
+               them: Downloads on Android 10+, the system file picker below that. */
+            var realRevoke = URL.revokeObjectURL;
+            URL.revokeObjectURL = function (url) {
+              /* The page revokes 500ms after the click; the read can still be in flight. */
+              setTimeout(function () { try { realRevoke.call(URL, url); } catch (e) {} }, 20000);
+            };
+            function handBlobToApp(url, name) {
+              var xhr = new XMLHttpRequest();
+              xhr.open('GET', url, true);
+              xhr.responseType = 'blob';
+              xhr.onload = function () {
+                var blob = xhr.response;
+                if (!blob) return;
+                var reader = new FileReader();
+                reader.onloadend = function () {
+                  var dataUrl = String(reader.result || '');
+                  var comma = dataUrl.indexOf(',');
+                  if (comma < 0) return;
+                  try {
+                    window.AndroidNative.saveDownload(name || 'tracker-file',
+                      blob.type || 'application/octet-stream', dataUrl.slice(comma + 1));
+                  } catch (e) {}
+                };
+                reader.readAsDataURL(blob);
+              };
+              xhr.send();
+            }
+            window.__nativeSaveBlob = function (url) { if (url) handBlobToApp(url, 'tracker-file'); };
+            if (window.AndroidNative && window.AndroidNative.saveDownload) {
+              var realClick = HTMLAnchorElement.prototype.click;
+              HTMLAnchorElement.prototype.click = function () {
+                try {
+                  var href = this.getAttribute('href') || '';
+                  var name = this.getAttribute('download') || '';
+                  if (name && href.indexOf('blob:') === 0) {
+                    handBlobToApp(href, name);
+                    return;
+                  }
+                } catch (e) {}
+                return realClick.apply(this, arguments);
+              };
+            }
           })();
           BRIDGE_EOF
           cat > app/src/main/res/values/strings.xml <<'RES_VALUES_EOF'
