@@ -7338,34 +7338,12 @@
           }
           return;
         }
-        // A device that was used before this account existed keeps its tracker under the plain
-        // key, with no account behind it. Switching to the account's key first made that copy
-        // invisible: the sign-in fell back to the setup snapshot and everything added since (a
-        // journal entry, later ticks) was never uploaded. Read it before the key changes.
-        let plainCopy = null;
-        try {
-          const raw = localStorage.getItem(LOCAL_KEY);
-          if (raw) plainCopy = mergeData(JSON.parse(raw));
-        } catch (error) {}
         storageSuffix = ':' + currentUser.uid;
         lastSavedDocs = null;
         $('accountEmail').textContent = currentUser.email || currentUser.displayName || '';
         lockApp(false);
         $('startGate').hidden = true;
-        let hadLocal = loadLocal();
-        if (!hadLocal && plainCopy) {
-          // The account has no copy on this device yet, so the tracker that was here belongs to
-          // the person making the account. It becomes the account's copy; the plain key goes
-          // only once the account's key holds it.
-          data = plainCopy;
-          hadLocal = saveLocal();
-          if (hadLocal) {
-            try {
-              localStorage.removeItem(LOCAL_KEY);
-            } catch (error) {}
-            noteLocalChange();
-          }
-        }
+        const hadLocal = loadLocal();
         const carried = hadLocal ? null : readPendingSetup();
         if (!hadLocal && carried) {
           // The setup ran before this account existed. Its habits, its first tick and its cues
@@ -7395,24 +7373,6 @@
         setConnection('Loading your data...', 'syncing');
         try {
           const loaded = await loadUserState();
-          // An account with no data yet takes the device copy first. A device that was used
-          // before this account existed keeps its whole tracker locally, so the SDK's own queue
-          // is empty: waiting on that queue uploaded nothing and then said the account held
-          // everything. The order is the fix, not a new flag.
-          if (loaded.fresh) {
-            serverConnected = true;
-            const adopted = await adoptPendingSetup(data);
-            render();
-            if (adopted.habits.length) {
-              // Habits came in from the device: save them up instead of asking for a setup the
-              // person has already done.
-              persist();
-              setConnection('Your habits are saved to your account.', 'connected');
-              return;
-            }
-            showStartGate();
-            return;
-          }
           if (localPending) {
             // This device still holds edits the server has not seen. The SDK keeps them in its
             // own queue, so show them and let it send them. Replacing the state here is what
@@ -7426,6 +7386,20 @@
                 setConnection('All changes saved to your account', 'connected');
               })
               .catch(() => scheduleSaveRetry());
+            return;
+          }
+          if (loaded.fresh) {
+            serverConnected = true;
+            const adopted = await adoptPendingSetup(data);
+            render();
+            if (adopted.habits.length) {
+              // Habits came in from the device: save them up instead of asking for a setup the
+              // person has already done.
+              persist();
+              setConnection('Your habits are saved to your account.', 'connected');
+              return;
+            }
+            showStartGate();
             return;
           }
           serverConnected = true;
