@@ -2481,7 +2481,7 @@
           <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h10a2 2 0 0 1 2 2v13H7a2 2 0 0 1-2-2V6a2 2 0 0 1 1-2zM8 8h7M8 12h5M5 17c0-1 1-2 2-2h11" /></svg></span><span class="tab-label">Journal</span>
         </button>
         <button data-view="habits">
-          <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M5 12h14M5 18h14" /><circle cx="9" cy="6" r="2" fill="var(--card)" /><circle cx="15" cy="12" r="2" fill="var(--card)" /><circle cx="10" cy="18" r="2" fill="var(--card)" /></svg></span><span class="tab-label">My habits</span>
+          <span class="tab-icon" aria-hidden="true"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M5 12h14M5 18h14" /><circle cx="9" cy="6" r="2" fill="var(--card)" /><circle cx="15" cy="12" r="2" fill="var(--card)" /><circle cx="10" cy="18" r="2" fill="var(--card)" /></svg></span><span class="tab-label">Habits</span>
         </button>
       </nav>
       <button class="navGear" id="settingsGear" type="button" aria-haspopup="dialog" aria-controls="settingsSheet">
@@ -3446,7 +3446,9 @@
         'Prayer log complete': 'All five prayer check-ins are logged.',
         'Prayer log note': 'Tap a prayer to log its status.',
         'Habit fraction': '{0} of {1}',
-        Greeting: '{0}, {1}',
+        // A flex row trims the space at the end of the phrase, so the name landed on top of
+        // the comma: "Good morning,عمر". A non-breaking space survives the trim.
+        Greeting: '{0},\u00a0{1}',
         'Welcome title': 'A little note for you, {0}',
         'Completed percent': '{0} completed',
         'Habit count': '{0} of {1} habits complete. {2}',
