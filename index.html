@@ -4494,10 +4494,18 @@
         if (Array.isArray(data.journal) && data.journal.length) return true;
         if (Object.keys(data.prayerMarks || {}).length) return true;
         if (Object.keys(data.reviews || {}).length) return true;
+        if (Object.keys(data.weights || {}).length) return true;
         return false;
       }
+      // No record written means no word about saving or syncing, whichever path asked: an
+      // account with nothing in it is not "synced", it is empty.
+      const NOTHING_WRITTEN = new Set([
+        'All changes saved to your account',
+        'Synced with your account',
+        'Your habits are saved to your account.',
+      ]);
       function setConnection(key, state, detail) {
-        if (key === 'All changes saved to your account' && !hasRecords()) key = 'No data yet';
+        if (NOTHING_WRITTEN.has(key) && !hasRecords()) key = 'No data yet';
         // A held-back change is not saved. While a conflict is pending, no path may report that
         // everything is, whichever one asked: the choice has to be the only thing left to do.
         if (pendingConflicts.size && state === 'connected') {
