@@ -5277,7 +5277,10 @@
                   const value = prayerStatuses.includes(prayers[name])
                     ? prayers[name]
                     : 'Not Tracked';
-                  return `<label class="prayerChip${prayerCompleted(value) ? ' logged' : ''}"><b>${esc(t(name))}</b><select data-day-prayer="${name}" aria-label="${esc(t(name))}">${prayerStatuses.map((status) => `<option value="${status}" ${status === value ? 'selected' : ''}>${esc(t(status))}</option>`).join('')}</select></label>`;
+                  // The status is written out, like it is on Today: a row that shows only the
+                  // prayer's name makes the person open the dropdown to learn what is already
+                  // marked on a day they are reviewing.
+                  return `<label class="prayerChip${prayerCompleted(value) ? ' logged' : ''}"><b>${esc(t(name))}</b><span aria-hidden="true">${esc(t(value))}</span><select data-day-prayer="${name}" aria-label="${esc(t(name))}">${prayerStatuses.map((status) => `<option value="${status}" ${status === value ? 'selected' : ''}>${esc(t(status))}</option>`).join('')}</select></label>`;
                 })
                 .join('')}</div></div>`
             : '') +
