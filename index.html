@@ -3215,6 +3215,7 @@
         'Your account data did not load. What is on this device still works; Sync tries again.':
           'بيانات حسابك ماحملتش. اللي على الجهاز ده شغال، وزرار «زامن» بيحاول تاني.',
         'Sign in to sync your data.': 'سجّل الدخول عشان تتزامن بياناتك.',
+        'No data yet': 'مفيش بيانات في الحساب لسه',
         'Loading your data...': 'بيحمّل بياناتك…',
         'Synced with your account': 'متزامن مع حسابك',
         Synced: 'اتزامن',
@@ -7417,6 +7418,13 @@
               'Your account data did not load. What is on this device still works; Sync tries again.',
               'disconnected',
             );
+            // The banner is the line the person actually sees on the day screen, so it says the
+            // same thing as the row inside Settings instead of a second, vaguer sentence.
+            const stallBanner = $('appOfflineBanner');
+            if (stallBanner)
+              stallBanner.textContent = t(
+                'Your account data did not load. What is on this device still works; Sync tries again.',
+              );
             return;
           }
           // An account with no data yet takes the device copy first. A device that was used
@@ -7441,6 +7449,8 @@
               return;
             }
             showStartGate();
+            // The setup screen is a real answer, so the row stops saying it is still loading.
+            setConnection('No data yet', 'connected');
             return;
           }
           if (localPending) {
