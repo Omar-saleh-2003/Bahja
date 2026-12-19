@@ -3215,7 +3215,7 @@
         'Your account data did not load. What is on this device still works; Sync tries again.':
           'بيانات حسابك ماحملتش. اللي على الجهاز ده شغال، وزرار «زامن» بيحاول تاني.',
         'Sign in to sync your data.': 'سجّل الدخول عشان تتزامن بياناتك.',
-        'No data yet': 'مفيش بيانات في الحساب لسه',
+        'No data yet': 'مفيش بيانات لسه',
         'Loading your data...': 'بيحمّل بياناتك…',
         'Synced with your account': 'متزامن مع حسابك',
         Synced: 'اتزامن',
@@ -7348,7 +7348,13 @@
           if (!onboarded()) {
             $('authGate').hidden = true;
             showStartGate();
+            setConnection('No data yet', 'connected');
+            return;
           }
+          // Signed out, setup done, and nothing on the device: say that. Leaving the row on the
+          // markup's own "Loading your data..." is the worst answer, because it asks a person to
+          // wait for something that is not coming.
+          setConnection('No data yet', 'connected');
           return;
         }
         // A device that was used before this account existed keeps its tracker under the plain
